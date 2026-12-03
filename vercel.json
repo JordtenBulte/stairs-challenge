@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "go",
+  "regions": ["hnd1"],
   "crons": [{ "path": "/cron/keepalive", "schedule": "0 1 * * *" }]
 }
