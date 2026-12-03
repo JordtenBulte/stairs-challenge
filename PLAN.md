@@ -15,7 +15,7 @@ leaderboard for that challenge.
 Browser (phone or desktop)
    │  server-rendered HTML (html/template, no JS build step)
    ▼
-Vercel: one Go function  api/index.go → internal/app (net/http ServeMux)
+Vercel: Go server (Go framework preset) cmd/server → internal/app (net/http ServeMux)
    │  pgx through the Supabase transaction pooler (port 6543, simple protocol)
    ▼
 Supabase Postgres   (RLS on, no policies, anon/authenticated revoked → only the Go backend reads it)
@@ -23,8 +23,8 @@ Supabase Postgres   (RLS on, no policies, anon/authenticated revoked → only th
 Phase 2:  Browser ──signed upload URL, direct upload──► Supabase Storage (private bucket "proofs")
 ```
 
-- **Go on Vercel.** `api/index.go` (package `handler`) exports `Handler`. `vercel.json` rewrites every
-  path to it. `cmd/dev` serves the same handler locally. If Vercel's Go runtime gets in the way,
+- **Go on Vercel.** `vercel.json` selects Vercel's Go framework preset (beta), which builds
+  `cmd/server` and runs it as a normal HTTP server on `PORT`. The same binary runs locally. If it gets in the way,
   the same code runs unchanged in a container (Fly.io, Cloud Run).
 - **Uploads bypass Vercel.** Vercel limits request bodies to ~4.5 MB, so proof files go straight
   from the browser to Supabase Storage using a signed upload URL.

@@ -1,5 +1,5 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "rewrites": [{ "source": "/(.*)", "destination": "/api/index" }],
+  "framework": "go",
   "crons": [{ "path": "/cron/keepalive", "schedule": "0 1 * * *" }]
 }

@@ -1,5 +1,6 @@
-// Command dev runs the app locally: go run ./cmd/dev
-// It reads .env (if present) and serves the same handler Vercel uses.
+// Command server runs the app: locally with go run ./cmd/server, and on Vercel through the Go
+// framework preset, which builds this entry point and sets PORT.
+// It reads .env when present (local development only).
 package main
 
 import (

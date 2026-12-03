@@ -38,7 +38,7 @@ In `.env`, set `DATABASE_URL=postgres://postgres:dev@localhost:55432/postgres?ss
 `INSECURE_COOKIES=1`, a `SESSION_SECRET` of 32+ characters and an `ADMIN_PASSWORD`. Then:
 
 ```bash
-go run ./cmd/dev
+go run ./cmd/server
 ```
 
 Open http://localhost:8080/admin.
@@ -47,8 +47,8 @@ Open http://localhost:8080/admin.
 
 1. **Supabase:** create a project (region Singapore is closest to KL). In the SQL editor, run
    `migrations/001_init.sql`. Copy the *Transaction pooler* connection string (port 6543).
-2. **Vercel:** import the repository. No build settings are needed: `api/index.go` is detected as a
-   Go function and `vercel.json` routes every path to it.
+2. **Vercel:** import the repository. `vercel.json` selects the Go framework preset, which builds
+   `cmd/server` with the Go version from `go.mod`. No other build settings are needed.
 3. **Environment variables** in Vercel (see `.env.example`): `DATABASE_URL`, `ACCESS_CODE`,
    `SESSION_SECRET`, `ADMIN_USER`, `ADMIN_PASSWORD`, `CRON_SECRET`, and optionally `BASE_URL`.
    Don't set `INSECURE_COOKIES` in production.
@@ -59,8 +59,7 @@ Changing `ACCESS_CODE` logs every viewer out; they need the new code.
 ## Layout
 
 ```
-api/index.go          Vercel entry point (package handler)
-cmd/dev/              local server, reads .env
+cmd/server/           entry point (Vercel and local), reads .env locally
 internal/app/         routes, auth, handlers, PNG rendering
 internal/config/      environment variables
 internal/store/       all SQL (pgx, simple protocol for the Supabase pooler)

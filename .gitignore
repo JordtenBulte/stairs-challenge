@@ -2,6 +2,6 @@
 .env.*
 !.env.example
 .vercel
-/dev
+/server
 *.png
 !web/static/*.png
