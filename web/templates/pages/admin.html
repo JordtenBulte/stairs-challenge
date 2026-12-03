@@ -1,0 +1,58 @@
+{{define "title"}}Climbs · Stairs admin{{end}}
+{{define "content"}}
+<section class="card">
+  <h1>Log a climb</h1>
+  {{if .Contestants}}
+  <form method="post" action="/admin/climbs" class="form-grid">
+    <label class="span-2">Contestant
+      <select name="contestant" required>
+        <option value="">Choose…</option>
+        {{range .Contestants}}<option value="{{.ID}}" {{if eq $.Last .ID}}selected{{end}}>{{.Name}}</option>{{end}}
+      </select>
+    </label>
+    <label>From floor
+      <select name="from">
+        {{range .Floors}}{{if lt .Flight $.TopFlight}}<option value="{{.Flight}}">{{.Label}}</option>{{end}}{{end}}
+      </select>
+    </label>
+    <label>To floor
+      <select name="to">
+        {{range .Floors}}{{if gt .Flight 0}}<option value="{{.Flight}}" {{if eq .Flight $.TopFlight}}selected{{end}}>{{.Label}}</option>{{end}}{{end}}
+      </select>
+    </label>
+    <label>When
+      <input type="datetime-local" name="climbed_at" value="{{.Now}}">
+    </label>
+    <label>Note <small>(optional)</small>
+      <input type="text" name="note" maxlength="200" placeholder="e.g. proof via Teams photo">
+    </label>
+    <button class="btn span-2" type="submit">Add climb</button>
+  </form>
+  {{else}}
+  <p class="empty">No contestants yet. <a href="/admin/contestants">Add the first one</a>.</p>
+  {{end}}
+</section>
+
+<section class="card">
+  <h2>Recent climbs</h2>
+  {{if .Climbs}}
+  <ul class="list">
+    {{range .Climbs}}
+    <li>
+      <div>
+        <strong>{{.ContestantName}}</strong>
+        <span class="pill">{{.FromLabel}} → {{.ToLabel}} · {{.Floors}} {{plural .Floors "floor" "floors"}}</span>
+        {{if ne .Status "approved"}}<span class="pill warn">{{.Status}}</span>{{end}}
+        <div class="meta">{{localTime .ClimbedAt}}{{if .Note}} · {{.Note}}{{end}}</div>
+      </div>
+      <form method="post" action="/admin/climbs/{{.ID}}/delete" data-confirm="Delete this climb of {{.ContestantName}}?">
+        <button class="btn ghost small" type="submit">Delete</button>
+      </form>
+    </li>
+    {{end}}
+  </ul>
+  {{else}}
+  <p class="empty">No climbs logged yet.</p>
+  {{end}}
+</section>
+{{end}}

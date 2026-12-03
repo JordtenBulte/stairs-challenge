@@ -1,0 +1,48 @@
+{{define "title"}}Contestants · Stairs admin{{end}}
+{{define "content"}}
+<section class="card">
+  <h1>Add a contestant</h1>
+  <form method="post" action="/admin/contestants" class="form-grid">
+    <label class="span-2">Name
+      <input type="text" name="name" required maxlength="60" autocomplete="off">
+    </label>
+    <label>Email <small>(optional, used for login in Phase 2)</small>
+      <input type="email" name="email" maxlength="120" autocomplete="off">
+    </label>
+    <label>Team <small>(optional)</small>
+      <input type="text" name="department" maxlength="60" autocomplete="off">
+    </label>
+    <button class="btn span-2" type="submit">Add contestant</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>{{len .Contestants}} {{plural (len .Contestants) "contestant" "contestants"}}</h2>
+  {{if .Contestants}}
+  <ul class="list">
+    {{range .Contestants}}
+    <li class="{{if not .Active}}inactive{{end}}">
+      <div class="with-avatar">
+        <span class="avatar">{{initials .Name}}</span>
+        <div>
+          <strong>{{.Name}}</strong>{{if not .Active}} <span class="pill">hidden</span>{{end}}
+          <div class="meta">{{.Floors}} floors · {{.Climbs}} {{plural .Climbs "climb" "climbs"}}{{if .Department}} · {{.Department}}{{end}}{{if .Email}} · {{.Email}}{{end}}</div>
+        </div>
+      </div>
+      <form method="post" action="/admin/contestants/{{.ID}}/active">
+        {{if .Active}}
+        <input type="hidden" name="active" value="0">
+        <button class="btn ghost small" type="submit">Hide</button>
+        {{else}}
+        <input type="hidden" name="active" value="1">
+        <button class="btn ghost small" type="submit">Show again</button>
+        {{end}}
+      </form>
+    </li>
+    {{end}}
+  </ul>
+  {{else}}
+  <p class="empty">Nobody yet.</p>
+  {{end}}
+</section>
+{{end}}

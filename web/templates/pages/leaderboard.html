@@ -1,0 +1,62 @@
+{{define "title"}}Reaching for the Stairs — leaderboard{{end}}
+{{define "head"}}
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Reaching for the Stairs — leaderboard">
+  <meta property="og:description" content="{{.TotalFloors}} floors climbed by {{.Climbers}} colleagues while the lift is out.">
+  <meta property="og:image" content="{{.ImageURL}}">
+  <meta name="twitter:card" content="summary_large_image">
+{{end}}
+{{define "content"}}
+<section class="hero">
+  <div class="stairs-art" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <p class="eyebrow">The lift is out. The stairs are in.</p>
+  <h1>Reaching for the Stairs</h1>
+  <dl class="stats">
+    <div><dt>floors climbed</dt><dd>{{.TotalFloors}}</dd></div>
+    <div><dt>{{plural .TotalClimbs "climb" "climbs"}}</dt><dd>{{.TotalClimbs}}</dd></div>
+    <div><dt>{{plural .Climbers "climber" "climbers"}}</dt><dd>{{.Climbers}}</dd></div>
+  </dl>
+</section>
+
+{{if .Podium}}
+<section class="podium" aria-label="Top three">
+  {{range $i, $p := .Podium}}
+  <div class="place place-{{$i}} medal-{{$p.Rank}}">
+    <span class="avatar big">{{initials $p.Name}}</span>
+    <span class="place-name">{{$p.Name}}</span>
+    <span class="place-floors"><strong>{{$p.Floors}}</strong> floors</span>
+    <div class="block"><span>{{$p.Rank}}</span></div>
+  </div>
+  {{end}}
+</section>
+{{end}}
+
+<section class="board">
+  {{if .Standings}}
+  <ol class="ranking">
+    {{range .Standings}}
+    <li class="row{{if gt .Floors 0}} medal-{{.Rank}}{{end}}">
+      <span class="rank">{{.Rank}}</span>
+      <span class="avatar">{{initials .Name}}</span>
+      <div class="who">
+        <span class="name">{{.Name}}</span>
+        <span class="meta">{{if .Department}}{{.Department}} · {{end}}{{.Climbs}} {{plural .Climbs "climb" "climbs"}} · {{ago .LastClimbAt}}</span>
+        <div class="bar" aria-hidden="true"><span style="width: {{pct .Floors $.Leader}}%"></span></div>
+      </div>
+      <span class="floors"><strong>{{.Floors}}</strong><small>floors</small></span>
+    </li>
+    {{end}}
+  </ol>
+  {{else}}
+  <p class="empty">No climbers yet — the stairs are waiting.</p>
+  {{end}}
+</section>
+
+<footer class="share">
+  <p>Updated {{.UpdatedAt}} · Floors risen from the ground floor toward the 12th · Proof or it didn't happen.</p>
+  <div class="actions">
+    <a class="btn" href="/leaderboard.png?download=1">Download image</a>
+    <button class="btn ghost" type="button" data-copy="{{.ShareURL}}">Copy link</button>
+  </div>
+</footer>
+{{end}}

@@ -1,0 +1,65 @@
+// Package config reads the app's settings from environment variables.
+package config
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+	"time"
+	_ "time/tzdata" // serverless images may lack /usr/share/zoneinfo
+)
+
+type Config struct {
+	DatabaseURL   string // Supabase pooler URL (port 6543)
+	AccessCode    string // shared code for the public leaderboard
+	SessionSecret []byte // HMAC key for cookies
+	AdminUser     string
+	AdminPassword string
+	CronSecret    string // Vercel sends "Authorization: Bearer <CRON_SECRET>"
+	BaseURL       string // e.g. https://stairs.example.com, used for absolute links (optional)
+	Location      *time.Location
+	SecureCookies bool
+}
+
+func FromEnv() (*Config, error) {
+	var missing []string
+	get := func(key string, required bool) string {
+		v := strings.TrimSpace(os.Getenv(key))
+		if v == "" && required {
+			missing = append(missing, key)
+		}
+		return v
+	}
+
+	c := &Config{
+		DatabaseURL:   get("DATABASE_URL", true),
+		AccessCode:    get("ACCESS_CODE", true),
+		AdminUser:     get("ADMIN_USER", true),
+		AdminPassword: get("ADMIN_PASSWORD", true),
+		CronSecret:    get("CRON_SECRET", false),
+		BaseURL:       strings.TrimRight(get("BASE_URL", false), "/"),
+	}
+	secret := get("SESSION_SECRET", true)
+	if len(missing) > 0 {
+		return nil, fmt.Errorf("missing environment variables: %s", strings.Join(missing, ", "))
+	}
+	if len(secret) < 32 {
+		return nil, errors.New("SESSION_SECRET must be at least 32 characters")
+	}
+	c.SessionSecret = []byte(secret)
+
+	tz := get("APP_TIMEZONE", false)
+	if tz == "" {
+		tz = "Asia/Kuala_Lumpur"
+	}
+	loc, err := time.LoadLocation(tz)
+	if err != nil {
+		return nil, fmt.Errorf("APP_TIMEZONE: %w", err)
+	}
+	c.Location = loc
+
+	// Secure cookies everywhere except plain-http local development.
+	c.SecureCookies = get("INSECURE_COOKIES", false) != "1"
+	return c, nil
+}

@@ -1,0 +1,15 @@
+{{define "title"}}Reaching for the Stairs{{end}}
+{{define "content"}}
+<section class="gate">
+  <div class="stairs-art" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <h1>Reaching for the Stairs</h1>
+  <p class="lede">The leaderboard is for colleagues only. Enter the code you got from the challenge host.</p>
+  <form method="post" action="/unlock" class="gate-form">
+    <label for="code" class="sr-only">Access code</label>
+    <input id="code" name="code" type="text" autocomplete="off" autocapitalize="none" spellcheck="false"
+           placeholder="Access code" required autofocus>
+    <button class="btn" type="submit">Show leaderboard</button>
+  </form>
+  {{if .Wrong}}<p class="flash err" role="alert">That code didn't work. Check for typos and try again.</p>{{end}}
+</section>
+{{end}}

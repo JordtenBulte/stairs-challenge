@@ -1,0 +1,24 @@
+{{define "title"}}Floors · Stairs admin{{end}}
+{{define "content"}}
+<section class="card">
+  <h1>Floors</h1>
+  <p class="lede">
+    List every floor you pass on the stairs, from the ground floor up to the office, as it's labelled on the wall.
+    Each step in the list is one flight of stairs, and one flight counts as one floor.
+    If the building skips 4 or has a 3A or mezzanine, the list should show that.
+  </p>
+  <form method="post" action="/admin/floors">
+    <label>Floor labels, separated by commas or new lines
+      <textarea name="labels" rows="3" required>{{.Labels}}</textarea>
+    </label>
+    <button class="btn" type="submit">Save floors</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Current mapping</h2>
+  <ul class="floor-map">
+    {{range .Floors}}<li><span class="pill">{{.Label}}</span><small>{{.Flight}} {{plural .Flight "flight" "flights"}} up</small></li>{{end}}
+  </ul>
+</section>
+{{end}}

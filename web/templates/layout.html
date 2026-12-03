@@ -1,0 +1,32 @@
+{{define "layout"}}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0b1224">
+  <title>{{template "title" .}}</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+  {{block "head" .}}{{end}}
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  {{if .Nav}}
+  <header class="adminbar">
+    <a class="brand" href="/admin"><img src="/static/favicon.svg" alt="" width="22" height="22"> Stairs admin</a>
+    <nav>
+      <a href="/admin" {{if eq .Nav "climbs"}}aria-current="page"{{end}}>Climbs</a>
+      <a href="/admin/contestants" {{if eq .Nav "contestants"}}aria-current="page"{{end}}>Contestants</a>
+      <a href="/admin/floors" {{if eq .Nav "floors"}}aria-current="page"{{end}}>Floors</a>
+      <a href="/">Leaderboard ↗</a>
+    </nav>
+  </header>
+  {{end}}
+  <main class="wrap">
+    {{if .Ok}}<p class="flash ok" role="status">{{.Ok}}</p>{{end}}
+    {{if .Err}}<p class="flash err" role="alert">{{.Err}}</p>{{end}}
+    {{template "content" .}}
+  </main>
+</body>
+</html>{{end}}

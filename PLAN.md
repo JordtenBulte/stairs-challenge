@@ -1,0 +1,95 @@
+# Reaching for the Stairs — plan
+
+The lift to our 12th-floor office is being renovated. The challenge: whoever climbs the most
+floors (ground → office, or any part of it) and can prove it, wins. This app is the admin and
+leaderboard for that challenge.
+
+- **Contestants:** ~8 now, at most ~40 (the whole office).
+- **End date:** none fixed yet. Settable later; the leaderboard then freezes and shows the winner.
+- **Admin availability:** on leave from mid-December until 11 January, in Europe. Reviews are
+  done from a phone, so the admin pages must work well on mobile.
+
+## Architecture
+
+```
+Browser (phone or desktop)
+   │  server-rendered HTML (html/template, no JS build step)
+   ▼
+Vercel: one Go function  api/index.go → internal/app (net/http ServeMux)
+   │  pgx through the Supabase transaction pooler (port 6543, simple protocol)
+   ▼
+Supabase Postgres   (RLS on, no policies, anon/authenticated revoked → only the Go backend reads it)
+
+Phase 2:  Browser ──signed upload URL, direct upload──► Supabase Storage (private bucket "proofs")
+```
+
+- **Go on Vercel.** `api/index.go` (package `handler`) exports `Handler`. `vercel.json` rewrites every
+  path to it. `cmd/dev` serves the same handler locally. If Vercel's Go runtime gets in the way,
+  the same code runs unchanged in a container (Fly.io, Cloud Run).
+- **Uploads bypass Vercel.** Vercel limits request bodies to ~4.5 MB, so proof files go straight
+  from the browser to Supabase Storage using a signed upload URL.
+- **Keep-alive.** Supabase free projects pause after ~7 days without activity. A daily Vercel cron
+  hits `/cron/keepalive`, which runs a query.
+- **Time zone.** All dates are shown and entered in `Asia/Kuala_Lumpur`.
+
+## Access
+
+| Who | How |
+|---|---|
+| Leaderboard viewers | Shared access code, entered once → signed cookie (90 days). Links may carry `?code=…` for one-click access. Changing the code logs everyone out. `noindex` everywhere. |
+| Admin (and later a deputy reviewer) | HTTP Basic Auth, credentials in environment variables. Cross-origin POSTs are rejected. |
+| Contestants (Phase 2) | Personal login link per contestant, created by the admin and pasted into Teams. Only a hash of the token is stored. Regenerate the link if a phone is lost. |
+| Later, optional | Entra ID SSO (our tenant allows our own app registrations, no cost). Could replace the shared code and the personal links. Email notifications likewise optional. |
+
+## Data model
+
+- **contestants** — name, email, department, active flag; `login_token_hash` for Phase 2.
+- **floors** — maps the *real flight number* (0 = ground) to the *label* people see on the wall
+  (G, 1, 2, 3, 3A, 5 …). KL buildings often skip 4/13/14 or add mezzanines, so labels and flights
+  differ. **To do: count the actual flights from ground to the office once.**
+- **climbs** — a log, never a running total. `from_flight` → `to_flight`, `floors` is computed.
+  Partial climbs are normal (toilet on 6, walk back 6 → 12 = 6 floors). Only climbing up counts.
+  `status` is pending / approved / rejected; climbs entered by the admin are approved immediately.
+- **proofs** (Phase 2) — metadata of uploaded photos/videos. The file is deleted from Storage as
+  soon as the climb is reviewed; the row stays as a record that proof existed.
+- **settings** — key/value (end date, later the floor height for landmarks).
+- **leaderboard** view — sum of approved floors per active contestant.
+
+## Phases
+
+### Phase 1 — admin and shareable leaderboard
+- [x] Admin login (Basic Auth)
+- [x] Add / deactivate contestants
+- [x] Log climbs with start and end floor (approved immediately), delete mistakes
+- [x] Editable floor-label list
+- [x] Leaderboard page behind the shared access code, nice on phone and desktop
+- [x] `/leaderboard.png` image for email; link previews in Teams when the link carries `?code=`
+- [x] Daily keep-alive cron
+- [ ] Deploy: Supabase project, run migration, Vercel project + environment variables
+
+### Phase 2 — self-service with proof and review (can go live before the December leave)
+- Personal login links (create / regenerate from the admin page)
+- Contestant page: submit a climb (from/to floor, time) with proof
+  - Default proof: photo at start floor + photo at end floor
+  - Optional short video, capped at ~30 s / 50 MB (Supabase free plan limit per file)
+- Review queue that works well on a phone: approve / reject with reason, in batches
+- Proof files deleted from Storage immediately after review
+- Storage usage shown on the admin page; uploads refused with a friendly message near the 1 GB limit
+- Automatic flag: unusually many climbs per day stay pending even if entered by the admin
+- Optional deputy reviewer role
+- Climbs submitted from Europe-time reviews: show "waiting for review" clearly so nobody worries
+
+### Phase 3 — fun (low priority)
+- Height comparisons, using a configurable floor height (steps per floor × ~17 cm):
+  Menara KL 421 m · Petronas Twin Towers 452 m · Merdeka 118 679 m · Mount Kinabalu 4,095 m ·
+  Mount Everest 8,849 m. "You've climbed Petronas 1.4 times."
+- Shared office goal: one progress bar unlocking the next landmark (Merdeka 118 → Kinabalu → Everest)
+- Weekly leaderboard / climber of the week
+- Badges: first climb, 5 in a day, 10-day streak
+- End date → freeze leaderboard, show winner
+- Optional: Entra ID SSO, email notifications, audit log of admin edits
+
+## Plan limits to keep in mind
+- **Supabase free:** 500 MB database, 1 GB storage, 50 MB per file, pauses after ~7 idle days.
+- **Vercel Hobby:** intended for personal, non-commercial use — an office challenge is a grey area.
+  Body limit ~4.5 MB per request; one cron run per day.
