@@ -4,6 +4,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -52,6 +53,11 @@ func FromEnv() (*Config, error) {
 	}
 	if c.SupabaseURL != "" && c.SupabaseServiceKey == "" {
 		missing = append(missing, "SUPABASE_SERVICE_ROLE_KEY")
+	}
+	if u, err := url.Parse(c.SupabaseURL); c.SupabaseURL != "" &&
+		(err != nil || u.Scheme != "https" || !strings.HasSuffix(u.Host, ".supabase.co") || (u.Path != "" && u.Path != "/")) {
+		return nil, errors.New("SUPABASE_URL must be the project URL, https://<project-ref>.supabase.co " +
+			"(the project ref is the part after \"postgres.\" in DATABASE_URL), not a dashboard link")
 	}
 	if c.ProofDir == "" {
 		c.ProofDir = ".proofs"

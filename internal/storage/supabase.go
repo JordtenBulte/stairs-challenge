@@ -53,7 +53,11 @@ func (s *Supabase) api(ctx context.Context, method, p string, body any, out any)
 		return err
 	}
 	req.Header.Set("apikey", s.key)
-	req.Header.Set("Authorization", "Bearer "+s.key)
+	// New secret keys (sb_secret_…) aren't JWTs and belong only in the apikey header;
+	// the legacy service_role key is a JWT and also goes in Authorization.
+	if !strings.HasPrefix(s.key, "sb_") {
+		req.Header.Set("Authorization", "Bearer "+s.key)
+	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
