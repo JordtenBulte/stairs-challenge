@@ -80,25 +80,59 @@ func TestStreak(t *testing.T) {
 	}
 	// Mon 30 Nov 2026 … Fri 4 Dec, then Mon 7 Dec: the weekend doesn't break it.
 	week := days("2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-07")
-	if l, c := Streak(week, date("2026-12-07")); l != 6 || c != 6 {
+	if l, c := Streak(week, nil, date("2026-12-07")); l != 6 || c != 6 {
 		t.Errorf("across weekend: longest %d current %d", l, c)
 	}
 	// Today (Tue 8 Dec) has no climb yet: the streak is still alive.
-	if _, c := Streak(week, date("2026-12-08")); c != 6 {
+	if _, c := Streak(week, nil, date("2026-12-08")); c != 6 {
 		t.Errorf("today not over yet: current %d", c)
 	}
 	// Wed 9 Dec without a climb on Tue: broken.
-	if l, c := Streak(week, date("2026-12-09")); l != 6 || c != 0 {
+	if l, c := Streak(week, nil, date("2026-12-09")); l != 6 || c != 0 {
 		t.Errorf("broken: longest %d current %d", l, c)
 	}
 	// On Saturday after a Friday climb, the streak is alive.
-	if _, c := Streak(days("2026-12-03", "2026-12-04"), date("2026-12-05")); c != 2 {
+	if _, c := Streak(days("2026-12-03", "2026-12-04"), nil, date("2026-12-05")); c != 2 {
 		t.Errorf("weekend: current %d", c)
 	}
 	// A gap on Wednesday splits the run; weekend climbs don't count.
 	split := days("2026-11-30", "2026-12-01", "2026-12-03", "2026-12-05", "2026-12-06")
-	if l, _ := Streak(split, date("2026-12-10")); l != 2 {
+	if l, _ := Streak(split, nil, date("2026-12-10")); l != 2 {
 		t.Errorf("split: longest %d", l)
+	}
+}
+
+func TestStreakHolidays(t *testing.T) {
+	days := func(ds ...string) []Day {
+		var out []Day
+		for _, d := range ds {
+			out = append(out, Day{Date: date(d), Climbs: 1, Floors: 12})
+		}
+		return out
+	}
+	// Thu 10 Dec, (Fri 11 Dec is a holiday), Mon 14 Dec: one run of 2.
+	run := days("2026-12-10", "2026-12-14")
+	if l, _ := Streak(run, nil, date("2026-12-14")); l != 1 {
+		t.Errorf("without holidays the Friday gap breaks it: longest %d", l)
+	}
+	if l, c := Streak(run, DefaultHolidays, date("2026-12-14")); l != 2 || c != 2 {
+		t.Errorf("holiday Friday: longest %d current %d", l, c)
+	}
+	// On the holiday itself, a run ending Thursday is still alive.
+	if _, c := Streak(days("2026-12-09", "2026-12-10"), DefaultHolidays, date("2026-12-11")); c != 2 {
+		t.Errorf("on the holiday: current %d", c)
+	}
+	// Christmas (Fri 25 Dec) and New Year (Fri 1 Jan) both skipped.
+	festive := days("2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-04")
+	if l, _ := Streak(festive, DefaultHolidays, date("2027-01-04")); l != 9 {
+		t.Errorf("festive season: longest %d, want 9", l)
+	}
+	// A climb on a holiday doesn't count, but doesn't hurt either.
+	if l, _ := Streak(days("2026-12-10", "2026-12-11", "2026-12-14"), DefaultHolidays, date("2026-12-14")); l != 2 {
+		t.Errorf("climb on holiday: longest %d", l)
+	}
+	if h, ok := DefaultHolidays.On(time.Date(2026, 12, 25, 15, 0, 0, 0, time.FixedZone("MYT", 8*3600))); !ok || h.Name != "Christmas Day" {
+		t.Errorf("On(Christmas) = %v %v", h, ok)
 	}
 }
 
@@ -106,13 +140,13 @@ func TestBadges(t *testing.T) {
 	today := date("2026-12-07")
 	var days []Day
 	for d := date("2026-11-23"); !d.After(today); d = d.AddDate(0, 0, 1) {
-		if isWorkday(d) {
+		if Holidays(nil).workday(d) {
 			days = append(days, Day{Date: d, Climbs: 1, Floors: 12})
 		}
 	}
 	days[0].Climbs = 6 // one big day
 	got := map[string]bool{}
-	for _, b := range Badges(days, DefaultHeight, today) {
+	for _, b := range Badges(days, DefaultHeight, nil, today) {
 		got[b.Name] = b.Earned
 	}
 	want := map[string]bool{"First climb": true, "On fire": true, "10-day streak": true, "Century": true, "Summit": false}
@@ -121,7 +155,7 @@ func TestBadges(t *testing.T) {
 			t.Errorf("%s earned = %v, want %v", k, got[k], v)
 		}
 	}
-	if len(Earned(Badges(nil, DefaultHeight, today))) != 0 {
+	if len(Earned(Badges(nil, DefaultHeight, nil, today))) != 0 {
 		t.Error("no climbs should earn no badges")
 	}
 }

@@ -69,6 +69,11 @@ func (a *App) myPage(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, r, err)
 		return
 	}
+	hol, err := a.db.Holidays(ctx)
+	if err != nil {
+		a.serverError(w, r, err)
+		return
+	}
 	days, err := a.db.ClimbDays(ctx)
 	if err != nil {
 		a.serverError(w, r, err)
@@ -80,13 +85,13 @@ func (a *App) myPage(w http.ResponseWriter, r *http.Request) {
 	}
 	metres := h.Metres(floors)
 	next := fun.Next(metres)
-	_, streak := fun.Streak(days[m.ID], time.Now().In(a.cfg.Location))
+	_, streak := fun.Streak(days[m.ID], hol, time.Now().In(a.cfg.Location))
 	data["Metres"] = fun.Metres(metres)
 	data["Compare"] = fun.Compare(metres)
 	data["Next"] = next
 	data["NextFloors"] = h.FloorsFor(next.Metres - metres)
 	data["Streak"] = streak
-	data["Badges"] = fun.Badges(days[m.ID], h, time.Now().In(a.cfg.Location))
+	data["Badges"] = fun.Badges(days[m.ID], h, hol, time.Now().In(a.cfg.Location))
 	data["Me"] = m
 	data["Climbs"] = climbs
 	data["Pending"] = pending

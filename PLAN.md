@@ -99,6 +99,7 @@ Phase 2:  Browser ──signed upload URL, direct upload──► Supabase Stora
 - [x] "This week" tab (Monday–Sunday, Malaysian time) and climber of the week (last week's winner; ties share)
 - [x] Badges: 🥾 first climb · 🔥 6 climbs in a day · 📅 10 working days in a row (weekends don't break it) ·
   💯 100 floors · 🏔️ the height of Kinabalu on your own
+- [x] Public holidays (`/admin/holidays`) don't break a streak, like weekends
 - [x] Share image shows metres and the office goal
 
 ### Later

@@ -91,6 +91,9 @@ func New(cfg *config.Config, db *store.Store) (http.Handler, error) {
 	admin.HandleFunc("POST /admin/floors", a.adminSaveFloors)
 	admin.HandleFunc("POST /admin/floors/defaults", a.adminSaveDefaultFloors)
 	admin.HandleFunc("POST /admin/floors/height", a.adminSaveHeight)
+	admin.HandleFunc("GET /admin/holidays", a.adminHolidays)
+	admin.HandleFunc("POST /admin/holidays", a.adminAddHoliday)
+	admin.HandleFunc("POST /admin/holidays/{date}/delete", a.adminDeleteHoliday)
 	mux.Handle("/admin", a.requireAdmin(admin))
 	mux.Handle("/admin/", a.requireAdmin(admin))
 

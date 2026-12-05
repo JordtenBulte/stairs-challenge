@@ -161,20 +161,20 @@ type Badge struct {
 }
 
 // Badges returns all badges for one climber, earned or not, in a fixed order.
-func Badges(days []Day, h Height, today time.Time) []Badge {
+func Badges(days []Day, h Height, hol Holidays, today time.Time) []Badge {
 	floors, maxDay := 0, 0
 	for _, d := range days {
 		floors += d.Floors
 		maxDay = max(maxDay, d.Climbs)
 	}
-	longest, current := Streak(days, today)
+	longest, current := Streak(days, hol, today)
 	metres := h.Metres(floors)
 	summit := Landmarks[6] // Mount Kinabalu
 	return []Badge{
 		{"🥾", "First climb", "Logged a first approved climb.", len(days) > 0, ""},
 		{"🔥", "On fire", fmt.Sprintf("%d climbs in one day.", OnFireClimbs), maxDay >= OnFireClimbs,
 			fmt.Sprintf("best day: %d of %d", maxDay, OnFireClimbs)},
-		{"📅", "10-day streak", fmt.Sprintf("Climbed on %d working days in a row (weekends don't break it).", StreakDays),
+		{"📅", "10-day streak", fmt.Sprintf("Climbed on %d working days in a row (weekends and public holidays don't break it).", StreakDays),
 			longest >= StreakDays, fmt.Sprintf("current streak: %d of %d", current, StreakDays)},
 		{"💯", "Century", "100 floors in total.", floors >= 100, fmt.Sprintf("%d of 100 floors", floors)},
 		{"🏔️", "Summit", fmt.Sprintf("Climbed the height of %s on your own.", summit.Name), metres >= summit.Metres,
@@ -193,13 +193,13 @@ func Earned(all []Badge) []Badge {
 	return out
 }
 
-// Streak counts runs of working days (Monday to Friday) with at least one climb. Weekend days
-// neither break nor extend a run. current is the run still alive today: it ends today or on
-// the previous working day (today isn't over yet).
-func Streak(days []Day, today time.Time) (longest, current int) {
+// Streak counts runs of working days (Monday to Friday, except public holidays) with at least
+// one climb. Weekends and holidays neither break nor extend a run. current is the run still
+// alive today: it ends today or on the previous working day (today isn't over yet).
+func Streak(days []Day, hol Holidays, today time.Time) (longest, current int) {
 	var dates []time.Time
 	for _, d := range days {
-		if d.Climbs > 0 && isWorkday(d.Date) {
+		if d.Climbs > 0 && hol.workday(d.Date) {
 			dates = append(dates, dateOnly(d.Date))
 		}
 	}
@@ -210,7 +210,7 @@ func Streak(days []Day, today time.Time) (longest, current int) {
 		if i > 0 && d.Equal(prev) {
 			continue
 		}
-		if i > 0 && nextWorkday(prev).Equal(d) {
+		if i > 0 && hol.nextWorkday(prev).Equal(d) {
 			run++
 		} else {
 			run = 1
@@ -220,7 +220,7 @@ func Streak(days []Day, today time.Time) (longest, current int) {
 	}
 	if run > 0 {
 		t := dateOnly(today)
-		if prev.Equal(t) || nextWorkday(prev).Equal(t) || (!isWorkday(t) && nextWorkday(prev).After(t)) {
+		if prev.Equal(t) || hol.nextWorkday(prev).Equal(t) || (!hol.workday(t) && hol.nextWorkday(prev).After(t)) {
 			current = run
 		}
 	}
@@ -232,11 +232,46 @@ func dateOnly(t time.Time) time.Time {
 	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 }
 
-func isWorkday(t time.Time) bool { return t.Weekday() != time.Saturday && t.Weekday() != time.Sunday }
+// ---------------------------------------------------------------- public holidays
 
-func nextWorkday(t time.Time) time.Time {
+// Holiday is a public holiday: like a weekend, it neither breaks nor extends a streak.
+type Holiday struct {
+	Date time.Time // midnight UTC; only the calendar date matters
+	Name string
+}
+
+// Holidays is the admin's list of public holidays, sorted by date.
+type Holidays []Holiday
+
+// DefaultHolidays is the list until the admin changes it.
+var DefaultHolidays = Holidays{
+	{time.Date(2026, 12, 11, 0, 0, 0, 0, time.UTC), "Sultan of Selangor's Birthday"},
+	{time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC), "Christmas Day"},
+	{time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), "New Year's Day"},
+}
+
+// On returns the holiday on t's calendar date, if any.
+func (hs Holidays) On(t time.Time) (Holiday, bool) {
+	d := dateOnly(t)
+	for _, h := range hs {
+		if dateOnly(h.Date).Equal(d) {
+			return h, true
+		}
+	}
+	return Holiday{}, false
+}
+
+func (hs Holidays) workday(t time.Time) bool {
+	if t.Weekday() == time.Saturday || t.Weekday() == time.Sunday {
+		return false
+	}
+	_, holiday := hs.On(t)
+	return !holiday
+}
+
+func (hs Holidays) nextWorkday(t time.Time) time.Time {
 	t = t.AddDate(0, 0, 1)
-	for !isWorkday(t) {
+	for !hs.workday(t) {
 		t = t.AddDate(0, 0, 1)
 	}
 	return t

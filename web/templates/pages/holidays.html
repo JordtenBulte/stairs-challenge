@@ -1,0 +1,50 @@
+{{define "title"}}Holidays · Stairs admin{{end}}
+{{define "content"}}
+<section class="card">
+  <h1>Public holidays</h1>
+  <p class="lede">Like weekends, public holidays don't break a 📅 streak. Climbs on a holiday still count for floors,
+    they just don't add a streak day.</p>
+  <form method="post" action="/admin/holidays" class="form-grid">
+    <label>Date
+      <input type="date" name="date" min="{{.Today}}" required>
+    </label>
+    <label>Name
+      <input type="text" name="name" maxlength="80" placeholder="e.g. Hari Raya Aidilfitri">
+    </label>
+    <button class="btn span-2" type="submit">Add holiday</button>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Coming up</h2>
+  {{if .Upcoming}}
+  <ul class="list">
+    {{range .Upcoming}}{{template "holiday" .}}{{end}}
+  </ul>
+  {{else}}
+  <p class="empty">No holidays coming up. Add the next one above.</p>
+  {{end}}
+  {{if .Past}}
+  <details class="legend">
+    <summary>Past holidays ({{len .Past}})</summary>
+    <ul class="list">
+      {{range .Past}}{{template "holiday" .}}{{end}}
+    </ul>
+  </details>
+  {{end}}
+</section>
+{{end}}
+
+{{define "holiday"}}
+<li>
+  <div>
+    <strong>{{.Name}}</strong>
+    <div class="meta">{{.Label}}{{if .Weekend}} · on a weekend, no effect{{end}}</div>
+  </div>
+  <div class="actions">
+    <form method="post" action="/admin/holidays/{{.Date}}/delete" data-confirm="Remove {{.Name}} ({{.Label}})?">
+      <button class="btn ghost small" type="submit">Remove</button>
+    </form>
+  </div>
+</li>
+{{end}}

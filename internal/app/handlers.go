@@ -56,6 +56,11 @@ func (a *App) leaderboard(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, r, err)
 		return
 	}
+	hol, err := a.db.Holidays(ctx)
+	if err != nil {
+		a.serverError(w, r, err)
+		return
+	}
 	days, err := a.db.ClimbDays(ctx)
 	if err != nil {
 		a.serverError(w, r, err)
@@ -78,7 +83,7 @@ func (a *App) leaderboard(w http.ResponseWriter, r *http.Request) {
 		if s.Floors > 0 {
 			climbers++
 		}
-		rows[i] = boardRow{s, fun.Compare(h.Metres(s.Floors)), fun.Earned(fun.Badges(days[s.ID], h, now))}
+		rows[i] = boardRow{s, fun.Compare(h.Metres(s.Floors)), fun.Earned(fun.Badges(days[s.ID], h, hol, now))}
 	}
 	for _, s := range allTime {
 		allFloors += s.Floors
@@ -372,6 +377,51 @@ func (a *App) adminSaveDefaultFloors(w http.ResponseWriter, r *http.Request) {
 		err = a.db.SetDefaultFloors(r.Context(), from, to)
 	}
 	a.redirectWith(w, r, "/admin/floors", err, "Default floors saved.")
+}
+
+type holidayRow struct {
+	Date, Label, Name string
+	Past, Weekend     bool
+}
+
+func (a *App) adminHolidays(w http.ResponseWriter, r *http.Request) {
+	hs, err := a.db.Holidays(r.Context())
+	if err != nil {
+		a.serverError(w, r, err)
+		return
+	}
+	now := time.Now().In(a.cfg.Location)
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	var upcoming, past []holidayRow
+	for _, h := range hs {
+		row := holidayRow{Date: h.Date.Format(time.DateOnly), Label: h.Date.Format("Mon 2 Jan 2006"), Name: h.Name,
+			Past: h.Date.Before(today), Weekend: h.Date.Weekday() == time.Saturday || h.Date.Weekday() == time.Sunday}
+		if row.Past {
+			past = append([]holidayRow{row}, past...) // most recent first
+		} else {
+			upcoming = append(upcoming, row)
+		}
+	}
+	data := flash(r)
+	data["Upcoming"] = upcoming
+	data["Past"] = past
+	data["Today"] = today.Format(time.DateOnly)
+	data["Nav"] = "holidays"
+	a.render(w, http.StatusOK, "holidays", data)
+}
+
+func (a *App) adminAddHoliday(w http.ResponseWriter, r *http.Request) {
+	h, err := a.db.AddHoliday(r.Context(), r.FormValue("date"), r.FormValue("name"))
+	msg := h.Name + " added: " + h.Date.Format("Mon 2 Jan 2006") + "."
+	if wd := h.Date.Weekday(); wd == time.Saturday || wd == time.Sunday {
+		msg += " It's on a weekend, so it doesn't change any streaks."
+	}
+	a.redirectWith(w, r, "/admin/holidays", err, msg)
+}
+
+func (a *App) adminDeleteHoliday(w http.ResponseWriter, r *http.Request) {
+	err := a.db.DeleteHoliday(r.Context(), r.PathValue("date"))
+	a.redirectWith(w, r, "/admin/holidays", err, "Holiday removed.")
 }
 
 func (a *App) adminSaveHeight(w http.ResponseWriter, r *http.Request) {

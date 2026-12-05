@@ -15,6 +15,7 @@ See [PLAN.md](PLAN.md) for the phases and design decisions.
 | `/admin/review` | Admin | Review queue: approve (also in batches) or reject with a reason |
 | `/admin/contestants` | Admin | Add and edit contestants, make login links, hide them from the leaderboard |
 | `/admin/floors` | Admin | Floor labels as they appear on the wall (B1, G, 1, 2, 3, 3A, 5 …), the default climb (e.g. G → 12), and the floor height used for landmark comparisons |
+| `/admin/holidays` | Admin | Public holidays that, like weekends, don't break a 📅 streak |
 | `/cron/keepalive` | Vercel cron | Daily query so the free Supabase project doesn't pause; deletes proof files no climb uses |
 
 ## Run locally

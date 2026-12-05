@@ -3,9 +3,11 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -423,6 +425,95 @@ func (s *Store) SetHeight(ctx context.Context, h fun.Height) error {
 		insert into settings (key, value) values ($1, $2), ($3, $4)
 		on conflict (key) do update set value = excluded.value`,
 		settingSteps, strconv.Itoa(h.Steps), settingStepCm, strconv.FormatFloat(h.StepCm, 'f', -1, 64))
+	return err
+}
+
+const settingHolidays = "holidays"
+
+type holidayJSON struct {
+	Date string `json:"date"` // 2006-01-02
+	Name string `json:"name"`
+}
+
+// Holidays returns the public holidays that don't break streaks, sorted by date. Until the
+// admin changes the list, it is fun.DefaultHolidays.
+func (s *Store) Holidays(ctx context.Context) (fun.Holidays, error) {
+	set, err := s.settings(ctx, settingHolidays)
+	if err != nil {
+		return nil, err
+	}
+	raw, ok := set[settingHolidays]
+	if !ok {
+		return append(fun.Holidays(nil), fun.DefaultHolidays...), nil
+	}
+	var list []holidayJSON
+	if err := json.Unmarshal([]byte(raw), &list); err != nil {
+		return nil, fmt.Errorf("holidays setting: %w", err)
+	}
+	hs := make(fun.Holidays, 0, len(list))
+	for _, h := range list {
+		if d, err := time.Parse(time.DateOnly, h.Date); err == nil {
+			hs = append(hs, fun.Holiday{Date: d, Name: h.Name})
+		}
+	}
+	sort.Slice(hs, func(i, j int) bool { return hs[i].Date.Before(hs[j].Date) })
+	return hs, nil
+}
+
+// AddHoliday adds a public holiday, or renames the one on that date.
+func (s *Store) AddHoliday(ctx context.Context, date, name string) (fun.Holiday, error) {
+	d, err := time.Parse(time.DateOnly, strings.TrimSpace(date))
+	if err != nil || d.Year() < 2020 || d.Year() > 2100 {
+		return fun.Holiday{}, UserError("Pick a date for the holiday.")
+	}
+	name = strings.Join(strings.Fields(name), " ")
+	if name == "" {
+		name = "Public holiday"
+	}
+	if len([]rune(name)) > 80 {
+		return fun.Holiday{}, UserError("Keep the name under 80 characters.")
+	}
+	hs, err := s.Holidays(ctx)
+	if err != nil {
+		return fun.Holiday{}, err
+	}
+	h := fun.Holiday{Date: d, Name: name}
+	out := fun.Holidays{h}
+	for _, x := range hs {
+		if !x.Date.Equal(d) {
+			out = append(out, x)
+		}
+	}
+	return h, s.saveHolidays(ctx, out)
+}
+
+func (s *Store) DeleteHoliday(ctx context.Context, date string) error {
+	hs, err := s.Holidays(ctx)
+	if err != nil {
+		return err
+	}
+	var out fun.Holidays
+	for _, x := range hs {
+		if x.Date.Format(time.DateOnly) != date {
+			out = append(out, x)
+		}
+	}
+	return s.saveHolidays(ctx, out)
+}
+
+func (s *Store) saveHolidays(ctx context.Context, hs fun.Holidays) error {
+	sort.Slice(hs, func(i, j int) bool { return hs[i].Date.Before(hs[j].Date) })
+	list := make([]holidayJSON, 0, len(hs)) // an empty list stays empty: no defaults coming back
+	for _, h := range hs {
+		list = append(list, holidayJSON{h.Date.Format(time.DateOnly), h.Name})
+	}
+	b, err := json.Marshal(list)
+	if err != nil {
+		return err
+	}
+	_, err = s.pool.Exec(ctx, `
+		insert into settings (key, value) values ($1, $2)
+		on conflict (key) do update set value = excluded.value`, settingHolidays, string(b))
 	return err
 }
 
