@@ -136,6 +136,40 @@ func (s *Store) AddContestant(ctx context.Context, name, email, department strin
 	return err
 }
 
+// Contestant returns one contestant by id.
+func (s *Store) Contestant(ctx context.Context, id string) (Contestant, error) {
+	var c Contestant
+	err := s.pool.QueryRow(ctx, `
+		select id::text, display_name, coalesce(email, ''), coalesce(department, ''), active, created_at
+		from contestants where id = $1`, id).
+		Scan(&c.ID, &c.Name, &c.Email, &c.Department, &c.Active, &c.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) || isCode(err, "22P02") {
+		return c, UserError("Contestant not found.")
+	}
+	return c, err
+}
+
+// UpdateContestant changes a contestant's name, email and team. Their climbs stay with them.
+func (s *Store) UpdateContestant(ctx context.Context, id, name, email, department string) error {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return UserError("Name is required.")
+	}
+	email = strings.TrimSpace(email)
+	tag, err := s.pool.Exec(ctx, `
+		update contestants
+		set display_name = $2, email = nullif(lower($3), ''), department = nullif($4, '')
+		where id = $1`,
+		id, name, email, strings.TrimSpace(department))
+	switch {
+	case isCode(err, "23505"):
+		return UserError("Another contestant already uses email %q.", email)
+	case isCode(err, "22P02"), err == nil && tag.RowsAffected() == 0:
+		return UserError("Contestant not found.")
+	}
+	return err
+}
+
 func (s *Store) SetContestantActive(ctx context.Context, id string, active bool) error {
 	tag, err := s.pool.Exec(ctx, `update contestants set active = $2 where id = $1`, id, active)
 	if err == nil && tag.RowsAffected() == 0 {
@@ -184,10 +218,44 @@ func (s *Store) SetFloorLabels(ctx context.Context, labels []string) error {
 	}
 	defer tx.Rollback(ctx)
 
+	// Climbs store flights, not labels. Adding floors below or in between (e.g. basements, which
+	// move G from flight 0 to flight 3) would silently relabel every logged climb, so move each
+	// climb along with its floor's label. Floors whose label disappeared keep their flight number.
+	old, err := s.Floors(ctx)
+	if err != nil {
+		return err
+	}
+	newFlight := map[string]int{}
+	for i, l := range labels {
+		newFlight[strings.ToLower(l)] = i
+	}
+	var moveFrom, moveTo []int32
+	for _, f := range old {
+		if nf, ok := newFlight[strings.ToLower(f.Label)]; ok && nf != f.Flight {
+			moveFrom = append(moveFrom, int32(f.Flight))
+			moveTo = append(moveTo, int32(nf))
+		}
+	}
+
 	for i, l := range labels {
 		if _, err := tx.Exec(ctx, `
 			insert into floors (flight, label) values ($1, $2)
 			on conflict (flight) do update set label = excluded.label`, i, l); err != nil {
+			return err
+		}
+	}
+	if len(moveFrom) > 0 {
+		// One statement, so the from < to check only sees each climb's final floors.
+		_, err := tx.Exec(ctx, `
+			with m as (select * from unnest($1::int[], $2::int[]) as m(old, new))
+			update climbs cl set
+				from_flight = coalesce((select new from m where old = cl.from_flight), cl.from_flight),
+				to_flight   = coalesce((select new from m where old = cl.to_flight), cl.to_flight)
+			where cl.from_flight = any($1::int[]) or cl.to_flight = any($1::int[])`, moveFrom, moveTo)
+		if isCode(err, "23514") {
+			return UserError("With this order some logged climbs would go down. Check the order of the floors.")
+		}
+		if err != nil {
 			return err
 		}
 	}
@@ -200,10 +268,83 @@ func (s *Store) SetFloorLabels(ctx context.Context, labels []string) error {
 	return tx.Commit(ctx)
 }
 
+// DefaultFloors are the floors preselected when logging a climb.
+type DefaultFloors struct {
+	From, To int // flights
+}
+
+const (
+	settingDefaultFrom = "default_from_floor"
+	settingDefaultTo   = "default_to_floor"
+)
+
+// DefaultFloors returns the preselected start and end floor for new climbs. They are stored as
+// labels, so they stay put when floors are added. Without a setting: G (else the lowest) → top.
+func (s *Store) DefaultFloors(ctx context.Context, floors []Floor) (DefaultFloors, error) {
+	lowest, top := floors[0].Flight, floors[len(floors)-1].Flight
+	d := DefaultFloors{From: lowest, To: top}
+	set, err := s.settings(ctx, settingDefaultFrom, settingDefaultTo)
+	if err != nil {
+		return d, err
+	}
+	fromLabel := set[settingDefaultFrom]
+	if fromLabel == "" {
+		fromLabel = "G"
+	}
+	for _, f := range floors {
+		if strings.EqualFold(f.Label, fromLabel) {
+			d.From = f.Flight
+		}
+		if strings.EqualFold(f.Label, set[settingDefaultTo]) {
+			d.To = f.Flight
+		}
+	}
+	if d.From >= d.To { // odd settings: fall back to something that can be submitted
+		d = DefaultFloors{From: lowest, To: top}
+	}
+	return d, nil
+}
+
+// SetDefaultFloors stores the preselected start and end floor, given as flights, by label.
+func (s *Store) SetDefaultFloors(ctx context.Context, from, to int) error {
+	if from >= to {
+		return UserError("The default end floor must be above the default start floor.")
+	}
+	tag, err := s.pool.Exec(ctx, `
+		insert into settings (key, value)
+		select v.key, f.label
+		from (values ($1::text, $3::int), ($2::text, $4::int)) as v(key, flight)
+		join floors f on f.flight = v.flight
+		on conflict (key) do update set value = excluded.value`,
+		settingDefaultFrom, settingDefaultTo, from, to)
+	if err == nil && tag.RowsAffected() != 2 {
+		return UserError("Unknown floor.")
+	}
+	return err
+}
+
+func (s *Store) settings(ctx context.Context, keys ...string) (map[string]string, error) {
+	rows, err := s.pool.Query(ctx, `select key, value from settings where key = any($1)`, keys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var k, v string
+		if err := rows.Scan(&k, &v); err != nil {
+			return nil, err
+		}
+		out[k] = v
+	}
+	return out, rows.Err()
+}
+
 // ---------------------------------------------------------------- climbs
 
 type Climb struct {
 	ID             string
+	ContestantID   string
 	ContestantName string
 	FromFlight     int
 	ToFlight       int
@@ -224,8 +365,7 @@ type NewClimb struct {
 	Note         string
 }
 
-// AddAdminClimb records a climb entered by the admin. Those are approved immediately.
-func (s *Store) AddAdminClimb(ctx context.Context, c NewClimb, reviewer string) error {
+func (c NewClimb) validate() error {
 	if c.ContestantID == "" {
 		return UserError("Choose a contestant.")
 	}
@@ -234,6 +374,14 @@ func (s *Store) AddAdminClimb(ctx context.Context, c NewClimb, reviewer string) 
 	}
 	if c.ClimbedAt.After(time.Now().Add(5 * time.Minute)) {
 		return UserError("That climb is in the future.")
+	}
+	return nil
+}
+
+// AddAdminClimb records a climb entered by the admin. Those are approved immediately.
+func (s *Store) AddAdminClimb(ctx context.Context, c NewClimb, reviewer string) error {
+	if err := c.validate(); err != nil {
+		return err
 	}
 	_, err := s.pool.Exec(ctx, `
 		insert into climbs (contestant_id, from_flight, to_flight, climbed_at, note,
@@ -249,25 +397,64 @@ func (s *Store) AddAdminClimb(ctx context.Context, c NewClimb, reviewer string) 
 	return err
 }
 
+// UpdateClimb corrects a logged climb. Its review status stays as it was.
+func (s *Store) UpdateClimb(ctx context.Context, id string, c NewClimb) error {
+	if err := c.validate(); err != nil {
+		return err
+	}
+	tag, err := s.pool.Exec(ctx, `
+		update climbs
+		set contestant_id = $2, from_flight = $3, to_flight = $4, climbed_at = $5, note = nullif($6, '')
+		where id = $1`,
+		id, c.ContestantID, c.FromFlight, c.ToFlight, c.ClimbedAt, strings.TrimSpace(c.Note))
+	switch {
+	case isCode(err, "23503"):
+		return UserError("Unknown contestant or floor.")
+	case isCode(err, "22P02"), err == nil && tag.RowsAffected() == 0:
+		return UserError("Climb not found.")
+	}
+	return err
+}
+
+const selectClimbs = `
+	select cl.id::text, c.id::text, c.display_name, cl.from_flight, cl.to_flight, f1.label, f2.label,
+	       cl.floors, cl.climbed_at, cl.status, cl.source, coalesce(cl.note, '')
+	from climbs cl
+	join contestants c on c.id = cl.contestant_id
+	join floors f1 on f1.flight = cl.from_flight
+	join floors f2 on f2.flight = cl.to_flight`
+
+func scanClimb(r pgx.CollectableRow) (Climb, error) {
+	var c Climb
+	err := r.Scan(&c.ID, &c.ContestantID, &c.ContestantName, &c.FromFlight, &c.ToFlight, &c.FromLabel, &c.ToLabel,
+		&c.Floors, &c.ClimbedAt, &c.Status, &c.Source, &c.Note)
+	return c, err
+}
+
+// Climb returns one climb by id.
+func (s *Store) Climb(ctx context.Context, id string) (Climb, error) {
+	rows, err := s.pool.Query(ctx, selectClimbs+` where cl.id = $1`, id)
+	if err == nil {
+		var c Climb
+		c, err = pgx.CollectExactlyOneRow(rows, scanClimb)
+		if err == nil {
+			return c, nil
+		}
+	}
+	if errors.Is(err, pgx.ErrNoRows) || isCode(err, "22P02") {
+		return Climb{}, UserError("Climb not found.")
+	}
+	return Climb{}, err
+}
+
 func (s *Store) RecentClimbs(ctx context.Context, limit int) ([]Climb, error) {
-	rows, err := s.pool.Query(ctx, `
-		select cl.id::text, c.display_name, cl.from_flight, cl.to_flight, f1.label, f2.label,
-		       cl.floors, cl.climbed_at, cl.status, cl.source, coalesce(cl.note, '')
-		from climbs cl
-		join contestants c on c.id = cl.contestant_id
-		join floors f1 on f1.flight = cl.from_flight
-		join floors f2 on f2.flight = cl.to_flight
-		order by cl.climbed_at desc, cl.created_at desc
-		limit $1`, limit)
+	rows, err := s.pool.Query(ctx, selectClimbs+`
+	order by cl.climbed_at desc, cl.created_at desc
+	limit $1`, limit)
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Climb, error) {
-		var c Climb
-		err := r.Scan(&c.ID, &c.ContestantName, &c.FromFlight, &c.ToFlight, &c.FromLabel, &c.ToLabel,
-			&c.Floors, &c.ClimbedAt, &c.Status, &c.Source, &c.Note)
-		return c, err
-	})
+	return pgx.CollectRows(rows, scanClimb)
 }
 
 func (s *Store) DeleteClimb(ctx context.Context, id string) error {

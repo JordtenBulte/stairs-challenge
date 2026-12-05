@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -87,6 +88,11 @@ func (a *App) adminDashboard(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, r, err)
 		return
 	}
+	defaults, err := a.db.DefaultFloors(ctx, floors)
+	if err != nil {
+		a.serverError(w, r, err)
+		return
+	}
 	climbs, err := a.db.RecentClimbs(ctx, 50)
 	if err != nil {
 		a.serverError(w, r, err)
@@ -101,38 +107,91 @@ func (a *App) adminDashboard(w http.ResponseWriter, r *http.Request) {
 	data := flash(r)
 	data["Contestants"] = active
 	data["Floors"] = floors
+	data["Defaults"] = defaults
 	data["TopFlight"] = floors[len(floors)-1].Flight
 	data["Climbs"] = climbs
-	data["Now"] = time.Now().In(a.cfg.Location).Format("2006-01-02T15:04")
+	data["Now"] = a.inputTime(time.Now())
 	data["Last"] = r.URL.Query().Get("last") // keep the same contestant selected after adding
 	data["Nav"] = "climbs"
 	a.render(w, http.StatusOK, "admin", data)
 }
 
-func (a *App) adminAddClimb(w http.ResponseWriter, r *http.Request) {
+// climbForm reads the climb fields shared by the add and edit forms.
+func (a *App) climbForm(r *http.Request) (store.NewClimb, error) {
 	from, err1 := strconv.Atoi(r.FormValue("from"))
 	to, err2 := strconv.Atoi(r.FormValue("to"))
-	when, err3 := time.ParseInLocation("2006-01-02T15:04", r.FormValue("climbed_at"), a.cfg.Location)
-	contestant := r.FormValue("contestant")
 	if err1 != nil || err2 != nil {
-		a.redirectWith(w, r, "/admin", store.UserError("Choose a start and end floor."), "")
-		return
+		return store.NewClimb{}, store.UserError("Choose a start and end floor.")
 	}
-	if err3 != nil {
-		when = time.Now()
+	when, err := time.ParseInLocation(inputTimeLayout, r.FormValue("climbed_at"), a.cfg.Location)
+	if err != nil {
+		return store.NewClimb{}, store.UserError("Enter the date and time of the climb.")
 	}
-	err := a.db.AddAdminClimb(r.Context(), store.NewClimb{
-		ContestantID: contestant,
+	return store.NewClimb{
+		ContestantID: r.FormValue("contestant"),
 		FromFlight:   from,
 		ToFlight:     to,
 		ClimbedAt:    when,
 		Note:         r.FormValue("note"),
-	}, a.cfg.AdminUser)
+	}, nil
+}
+
+func (a *App) adminAddClimb(w http.ResponseWriter, r *http.Request) {
+	if r.FormValue("climbed_at") == "" {
+		r.Form.Set("climbed_at", a.inputTime(time.Now()))
+	}
+	c, err := a.climbForm(r)
+	if err == nil {
+		err = a.db.AddAdminClimb(r.Context(), c, a.cfg.AdminUser)
+	}
 	target := "/admin"
 	if err == nil {
-		target = "/admin?last=" + url.QueryEscape(contestant)
+		target = "/admin?last=" + url.QueryEscape(c.ContestantID)
 	}
-	a.redirectWith(w, r, target, err, "Climb added: "+strconv.Itoa(to-from)+" floors.")
+	a.redirectWith(w, r, target, err, "Climb added: "+strconv.Itoa(c.ToFlight-c.FromFlight)+" floors.")
+}
+
+func (a *App) adminEditClimb(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	climb, err := a.db.Climb(ctx, r.PathValue("id"))
+	if errors.Is(err, store.ErrUser) {
+		a.redirectWith(w, r, "/admin", err, "")
+		return
+	}
+	if err != nil {
+		a.serverError(w, r, err)
+		return
+	}
+	contestants, err := a.db.Contestants(ctx)
+	if err != nil {
+		a.serverError(w, r, err)
+		return
+	}
+	floors, err := a.db.Floors(ctx)
+	if err != nil {
+		a.serverError(w, r, err)
+		return
+	}
+	data := flash(r)
+	data["Climb"] = climb
+	data["Contestants"] = contestants
+	data["Floors"] = floors
+	data["TopFlight"] = floors[len(floors)-1].Flight
+	data["Nav"] = "climbs"
+	a.render(w, http.StatusOK, "climb_edit", data)
+}
+
+func (a *App) adminUpdateClimb(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	c, err := a.climbForm(r)
+	if err == nil {
+		err = a.db.UpdateClimb(r.Context(), id, c)
+	}
+	if err != nil {
+		a.redirectWith(w, r, "/admin/climbs/"+url.PathEscape(id)+"/edit", err, "")
+		return
+	}
+	a.redirectWith(w, r, "/admin", nil, "Climb updated: "+strconv.Itoa(c.ToFlight-c.FromFlight)+" floors.")
 }
 
 func (a *App) adminDeleteClimb(w http.ResponseWriter, r *http.Request) {
@@ -160,6 +219,33 @@ func (a *App) adminAddContestant(w http.ResponseWriter, r *http.Request) {
 	a.redirectWith(w, r, "/admin/contestants", err, strings.TrimSpace(name)+" joined the challenge.")
 }
 
+func (a *App) adminEditContestant(w http.ResponseWriter, r *http.Request) {
+	c, err := a.db.Contestant(r.Context(), r.PathValue("id"))
+	if errors.Is(err, store.ErrUser) {
+		a.redirectWith(w, r, "/admin/contestants", err, "")
+		return
+	}
+	if err != nil {
+		a.serverError(w, r, err)
+		return
+	}
+	data := flash(r)
+	data["Contestant"] = c
+	data["Nav"] = "contestants"
+	a.render(w, http.StatusOK, "contestant_edit", data)
+}
+
+func (a *App) adminUpdateContestant(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	name := r.FormValue("name")
+	err := a.db.UpdateContestant(r.Context(), id, name, r.FormValue("email"), r.FormValue("department"))
+	if err != nil {
+		a.redirectWith(w, r, "/admin/contestants/"+url.PathEscape(id)+"/edit", err, "")
+		return
+	}
+	a.redirectWith(w, r, "/admin/contestants", nil, strings.TrimSpace(name)+" updated.")
+}
+
 func (a *App) adminSetActive(w http.ResponseWriter, r *http.Request) {
 	active := r.FormValue("active") == "1"
 	err := a.db.SetContestantActive(r.Context(), r.PathValue("id"), active)
@@ -178,12 +264,19 @@ func (a *App) adminFloors(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, r, err)
 		return
 	}
+	defaults, err := a.db.DefaultFloors(r.Context(), floors)
+	if err != nil {
+		a.serverError(w, r, err)
+		return
+	}
 	labels := make([]string, len(floors))
 	for i, f := range floors {
 		labels[i] = f.Label
 	}
 	data := flash(r)
 	data["Floors"] = floors
+	data["Defaults"] = defaults
+	data["TopFlight"] = floors[len(floors)-1].Flight
 	data["Labels"] = strings.Join(labels, ", ")
 	data["Nav"] = "floors"
 	a.render(w, http.StatusOK, "floors", data)
@@ -197,5 +290,15 @@ func (a *App) adminSaveFloors(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	err := a.db.SetFloorLabels(r.Context(), labels)
-	a.redirectWith(w, r, "/admin/floors", err, "Floors saved: "+strconv.Itoa(len(labels)-1)+" flights from ground to top.")
+	a.redirectWith(w, r, "/admin/floors", err, "Floors saved: "+strconv.Itoa(len(labels)-1)+" flights from bottom to top.")
+}
+
+func (a *App) adminSaveDefaultFloors(w http.ResponseWriter, r *http.Request) {
+	from, err1 := strconv.Atoi(r.FormValue("from"))
+	to, err2 := strconv.Atoi(r.FormValue("to"))
+	err := store.UserError("Choose a start and end floor.")
+	if err1 == nil && err2 == nil {
+		err = a.db.SetDefaultFloors(r.Context(), from, to)
+	}
+	a.redirectWith(w, r, "/admin/floors", err, "Default floors saved.")
 }

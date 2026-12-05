@@ -29,15 +29,18 @@
           <div class="meta">{{.Floors}} floors · {{.Climbs}} {{plural .Climbs "climb" "climbs"}}{{if .Department}} · {{.Department}}{{end}}{{if .Email}} · {{.Email}}{{end}}</div>
         </div>
       </div>
-      <form method="post" action="/admin/contestants/{{.ID}}/active">
-        {{if .Active}}
-        <input type="hidden" name="active" value="0">
-        <button class="btn ghost small" type="submit">Hide</button>
-        {{else}}
-        <input type="hidden" name="active" value="1">
-        <button class="btn ghost small" type="submit">Show again</button>
-        {{end}}
-      </form>
+      <div class="actions">
+        <a class="btn ghost small" href="/admin/contestants/{{.ID}}/edit">Edit</a>
+        <form method="post" action="/admin/contestants/{{.ID}}/active">
+          {{if .Active}}
+          <input type="hidden" name="active" value="0">
+          <button class="btn ghost small" type="submit">Hide</button>
+          {{else}}
+          <input type="hidden" name="active" value="1">
+          <button class="btn ghost small" type="submit">Show again</button>
+          {{end}}
+        </form>
+      </div>
     </li>
     {{end}}
   </ul>

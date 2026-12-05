@@ -3,15 +3,34 @@
 <section class="card">
   <h1>Floors</h1>
   <p class="lede">
-    List every floor you pass on the stairs, from the ground floor up to the office, as it's labelled on the wall.
+    List every floor you can reach by the stairs, from the lowest basement to the top, as it's labelled on the wall.
     Each step in the list is one flight of stairs, and one flight counts as one floor.
     If the building skips 4 or has a 3A or mezzanine, the list should show that.
+    Logged climbs keep their floors when you add floors below or in between.
   </p>
   <form method="post" action="/admin/floors">
     <label>Floor labels, separated by commas or new lines
       <textarea name="labels" rows="3" required>{{.Labels}}</textarea>
     </label>
     <button class="btn" type="submit">Save floors</button>
+  </form>
+</section>
+
+<section class="card" id="defaults">
+  <h2>Default climb</h2>
+  <p class="lede">Preselected when you log a climb, e.g. ground floor to the office.</p>
+  <form method="post" action="/admin/floors/defaults" class="form-grid">
+    <label>From floor
+      <select name="from">
+        {{range .Floors}}{{if lt .Flight $.TopFlight}}<option value="{{.Flight}}" {{if eq .Flight $.Defaults.From}}selected{{end}}>{{.Label}}</option>{{end}}{{end}}
+      </select>
+    </label>
+    <label>To floor
+      <select name="to">
+        {{range .Floors}}{{if gt .Flight 0}}<option value="{{.Flight}}" {{if eq .Flight $.Defaults.To}}selected{{end}}>{{.Label}}</option>{{end}}{{end}}
+      </select>
+    </label>
+    <button class="btn span-2" type="submit">Save default</button>
   </form>
 </section>
 

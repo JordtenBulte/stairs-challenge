@@ -44,15 +44,17 @@ Phase 2:  Browser ──signed upload URL, direct upload──► Supabase Stora
 ## Data model
 
 - **contestants** — name, email, department, active flag; `login_token_hash` for Phase 2.
-- **floors** — maps the *real flight number* (0 = ground) to the *label* people see on the wall
+- **floors** — maps the *real flight number* (0 = lowest basement) to the *label* people see on the wall
   (G, 1, 2, 3, 3A, 5 …). KL buildings often skip 4/13/14 or add mezzanines, so labels and flights
-  differ. **To do: count the actual flights from ground to the office once.**
+  differ. Climbs store flights, so when floors are added below or in between, saving the floor
+  list moves logged climbs along with their labels.
 - **climbs** — a log, never a running total. `from_flight` → `to_flight`, `floors` is computed.
   Partial climbs are normal (toilet on 6, walk back 6 → 12 = 6 floors). Only climbing up counts.
   `status` is pending / approved / rejected; climbs entered by the admin are approved immediately.
 - **proofs** (Phase 2) — metadata of uploaded photos/videos. The file is deleted from Storage as
   soon as the climb is reviewed; the row stays as a record that proof existed.
-- **settings** — key/value (end date, later the floor height for landmarks).
+- **settings** — key/value: default climb floors (stored as labels), later the end date and the
+  floor height for landmarks.
 - **leaderboard** view — sum of approved floors per active contestant.
 
 ## Phases
@@ -65,7 +67,12 @@ Phase 2:  Browser ──signed upload URL, direct upload──► Supabase Stora
 - [x] Leaderboard page behind the shared access code, nice on phone and desktop
 - [x] `/leaderboard.png` image for email; link previews in Teams when the link carries `?code=`
 - [x] Daily keep-alive cron
-- [ ] Deploy: Supabase project, run migration, Vercel project + environment variables
+- [x] Deploy: Supabase project, run migration, Vercel project + environment variables
+
+### Phase 1.1 — first feedback
+- [x] Edit contestants (name, email, team)
+- [x] Edit logged climbs (contestant, floors, time, note)
+- [x] Basement floors and floors above the office; choose the default climb (G → 12)
 
 ### Phase 2 — self-service with proof and review (can go live before the December leave)
 - Personal login links (create / regenerate from the admin page)

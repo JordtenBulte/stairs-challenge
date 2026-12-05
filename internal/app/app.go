@@ -53,12 +53,17 @@ func New(cfg *config.Config, db *store.Store) (http.Handler, error) {
 	admin := http.NewServeMux()
 	admin.HandleFunc("GET /admin", a.adminDashboard)
 	admin.HandleFunc("POST /admin/climbs", a.adminAddClimb)
+	admin.HandleFunc("GET /admin/climbs/{id}/edit", a.adminEditClimb)
+	admin.HandleFunc("POST /admin/climbs/{id}", a.adminUpdateClimb)
 	admin.HandleFunc("POST /admin/climbs/{id}/delete", a.adminDeleteClimb)
 	admin.HandleFunc("GET /admin/contestants", a.adminContestants)
 	admin.HandleFunc("POST /admin/contestants", a.adminAddContestant)
+	admin.HandleFunc("GET /admin/contestants/{id}/edit", a.adminEditContestant)
+	admin.HandleFunc("POST /admin/contestants/{id}", a.adminUpdateContestant)
 	admin.HandleFunc("POST /admin/contestants/{id}/active", a.adminSetActive)
 	admin.HandleFunc("GET /admin/floors", a.adminFloors)
 	admin.HandleFunc("POST /admin/floors", a.adminSaveFloors)
+	admin.HandleFunc("POST /admin/floors/defaults", a.adminSaveDefaultFloors)
 	mux.Handle("/admin", a.requireAdmin(admin))
 	mux.Handle("/admin/", a.requireAdmin(admin))
 
@@ -94,6 +99,7 @@ func (a *App) loadTemplates() error {
 	funcs := template.FuncMap{
 		"ago":       a.ago,
 		"localTime": func(t time.Time) string { return t.In(a.cfg.Location).Format("Mon 2 Jan, 15:04") },
+		"inputTime": a.inputTime,
 		"initials":  initials,
 		"pct": func(v, max int) int {
 			if max <= 0 {
@@ -198,6 +204,10 @@ func (a *App) keepalive(w http.ResponseWriter, r *http.Request) {
 }
 
 // ---------------------------------------------------------------- helpers
+
+const inputTimeLayout = "2006-01-02T15:04" // <input type="datetime-local">
+
+func (a *App) inputTime(t time.Time) string { return t.In(a.cfg.Location).Format(inputTimeLayout) }
 
 func (a *App) ago(t *time.Time) string {
 	if t == nil {

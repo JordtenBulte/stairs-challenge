@@ -1,0 +1,23 @@
+{{define "title"}}Edit {{.Contestant.Name}} · Stairs admin{{end}}
+{{define "content"}}
+<section class="card">
+  <h1>Edit contestant</h1>
+  {{with .Contestant}}
+  <form method="post" action="/admin/contestants/{{.ID}}" class="form-grid">
+    <label class="span-2">Name
+      <input type="text" name="name" value="{{.Name}}" required maxlength="60" autocomplete="off">
+    </label>
+    <label>Email <small>(optional, used for login in Phase 2)</small>
+      <input type="email" name="email" value="{{.Email}}" maxlength="120" autocomplete="off">
+    </label>
+    <label>Team <small>(optional)</small>
+      <input type="text" name="department" value="{{.Department}}" maxlength="60" autocomplete="off">
+    </label>
+    <div class="form-actions span-2">
+      <a class="btn ghost" href="/admin/contestants">Cancel</a>
+      <button class="btn" type="submit">Save changes</button>
+    </div>
+  </form>
+  {{end}}
+</section>
+{{end}}

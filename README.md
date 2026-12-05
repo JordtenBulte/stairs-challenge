@@ -9,9 +9,9 @@ See [PLAN.md](PLAN.md) for the phases and design decisions.
 |---|---|---|
 | `/` | Colleagues with the access code | Leaderboard. `/?code=<code>` skips the code screen and gives Teams/Slack a link preview. |
 | `/leaderboard.png` | Same | Leaderboard as an image for email. `?download=1` saves it as a file. |
-| `/admin` | Admin (Basic Auth) | Log climbs, delete mistakes |
-| `/admin/contestants` | Admin | Add contestants, hide them from the leaderboard |
-| `/admin/floors` | Admin | Floor labels as they appear on the wall (G, 1, 2, 3, 3A, 5 …) |
+| `/admin` | Admin (Basic Auth) | Log climbs, edit or delete mistakes |
+| `/admin/contestants` | Admin | Add and edit contestants, hide them from the leaderboard |
+| `/admin/floors` | Admin | Floor labels as they appear on the wall (B1, G, 1, 2, 3, 3A, 5 …), and the default climb (e.g. G → 12) |
 | `/cron/keepalive` | Vercel cron | Daily query so the free Supabase project doesn't pause |
 
 ## Run locally

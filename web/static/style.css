@@ -184,6 +184,9 @@ textarea { resize: vertical; }
 .list li:first-child { border-top: 0; }
 .list li.inactive { opacity: 0.55; }
 .list form { flex: none; }
+.list .actions { flex: none; display: flex; gap: 6px; }
+.form-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.form-actions .btn { flex: 1; }
 .with-avatar { display: flex; align-items: center; gap: 12px; min-width: 0; }
 
 .floor-map { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }

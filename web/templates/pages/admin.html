@@ -10,14 +10,14 @@
         {{range .Contestants}}<option value="{{.ID}}" {{if eq $.Last .ID}}selected{{end}}>{{.Name}}</option>{{end}}
       </select>
     </label>
-    <label>From floor
+    <label>From floor <small><a href="/admin/floors#defaults">change default</a></small>
       <select name="from">
-        {{range .Floors}}{{if lt .Flight $.TopFlight}}<option value="{{.Flight}}">{{.Label}}</option>{{end}}{{end}}
+        {{range .Floors}}{{if lt .Flight $.TopFlight}}<option value="{{.Flight}}" {{if eq .Flight $.Defaults.From}}selected{{end}}>{{.Label}}</option>{{end}}{{end}}
       </select>
     </label>
     <label>To floor
       <select name="to">
-        {{range .Floors}}{{if gt .Flight 0}}<option value="{{.Flight}}" {{if eq .Flight $.TopFlight}}selected{{end}}>{{.Label}}</option>{{end}}{{end}}
+        {{range .Floors}}{{if gt .Flight 0}}<option value="{{.Flight}}" {{if eq .Flight $.Defaults.To}}selected{{end}}>{{.Label}}</option>{{end}}{{end}}
       </select>
     </label>
     <label>When
@@ -45,9 +45,12 @@
         {{if ne .Status "approved"}}<span class="pill warn">{{.Status}}</span>{{end}}
         <div class="meta">{{localTime .ClimbedAt}}{{if .Note}} · {{.Note}}{{end}}</div>
       </div>
-      <form method="post" action="/admin/climbs/{{.ID}}/delete" data-confirm="Delete this climb of {{.ContestantName}}?">
-        <button class="btn ghost small" type="submit">Delete</button>
-      </form>
+      <div class="actions">
+        <a class="btn ghost small" href="/admin/climbs/{{.ID}}/edit">Edit</a>
+        <form method="post" action="/admin/climbs/{{.ID}}/delete" data-confirm="Delete this climb of {{.ContestantName}}?">
+          <button class="btn ghost small" type="submit">Delete</button>
+        </form>
+      </div>
     </li>
     {{end}}
   </ul>
