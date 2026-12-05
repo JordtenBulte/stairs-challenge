@@ -34,6 +34,21 @@
   </form>
 </section>
 
+<section class="card" id="height">
+  <h2>Floor height</h2>
+  <p class="lede">Used to compare climbs with Petronas, Kinabalu and Everest. Count the steps of one flight once.
+    Now: {{.PerFloor}} m per floor, so the default climb is {{.DefaultClimb}}.</p>
+  <form method="post" action="/admin/floors/height" class="form-grid">
+    <label>Steps per flight
+      <input type="number" name="steps" min="1" max="60" value="{{.Height.Steps}}" inputmode="numeric" required>
+    </label>
+    <label>Step height <small>(cm, usually 15–18)</small>
+      <input type="text" name="step_cm" value="{{.Height.StepCm}}" inputmode="decimal" required>
+    </label>
+    <button class="btn span-2" type="submit">Save height</button>
+  </form>
+</section>
+
 <section class="card">
   <h2>Current mapping</h2>
   <ul class="floor-map">

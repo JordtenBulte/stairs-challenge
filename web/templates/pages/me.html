@@ -11,6 +11,27 @@
 </section>
 
 <section class="card">
+  <h2>{{.Metres}} climbed{{if .Compare}} · {{.Compare}}{{end}}</h2>
+  <p class="meta">Next: {{.Next.Emoji}} <strong>{{.Next.Name}}</strong> ({{metres .Next.Metres}}) — {{.NextFloors}} more {{plural .NextFloors "floor" "floors"}}.
+  {{if .Streak}}Current streak: 📅 {{.Streak}} working {{plural .Streak "day" "days"}} in a row.{{end}}</p>
+</section>
+
+<section class="card">
+  <h2>Badges</h2>
+  <ul class="badge-list">
+    {{range .Badges}}
+    <li class="{{if not .Earned}}locked{{end}}">
+      <span class="badge-emoji" aria-hidden="true">{{.Emoji}}</span>
+      <div>
+        <strong>{{.Name}}</strong>{{if .Earned}} <span class="pill good">earned</span>{{end}}
+        <div class="meta">{{.Desc}}{{if not .Earned}} · {{.Progress}}{{end}}</div>
+      </div>
+    </li>
+    {{end}}
+  </ul>
+</section>
+
+<section class="card">
   <h2>My climbs</h2>
   {{if .Climbs}}
   <ul class="list">

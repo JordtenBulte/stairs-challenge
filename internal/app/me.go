@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"stairs-challenge/internal/fun"
 	"stairs-challenge/internal/storage"
 	"stairs-challenge/internal/store"
 )
@@ -63,6 +64,29 @@ func (a *App) myPage(w http.ResponseWriter, r *http.Request) {
 			pending++
 		}
 	}
+	h, err := a.db.Height(ctx)
+	if err != nil {
+		a.serverError(w, r, err)
+		return
+	}
+	days, err := a.db.ClimbDays(ctx)
+	if err != nil {
+		a.serverError(w, r, err)
+		return
+	}
+	floors := 0
+	for _, d := range days[m.ID] {
+		floors += d.Floors
+	}
+	metres := h.Metres(floors)
+	next := fun.Next(metres)
+	_, streak := fun.Streak(days[m.ID], time.Now().In(a.cfg.Location))
+	data["Metres"] = fun.Metres(metres)
+	data["Compare"] = fun.Compare(metres)
+	data["Next"] = next
+	data["NextFloors"] = h.FloorsFor(next.Metres - metres)
+	data["Streak"] = streak
+	data["Badges"] = fun.Badges(days[m.ID], h, time.Now().In(a.cfg.Location))
 	data["Me"] = m
 	data["Climbs"] = climbs
 	data["Pending"] = pending

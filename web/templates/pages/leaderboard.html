@@ -11,12 +11,42 @@
   <div class="stairs-art" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <p class="eyebrow">The lift is out. The stairs are in.</p>
   <h1>Reaching for the Stairs</h1>
+  <nav class="tabs" aria-label="Period">
+    <a href="/" {{if not .Week}}aria-current="page"{{end}}>All time</a>
+    <a href="/?view=week" {{if .Week}}aria-current="page"{{end}}>This week <small>{{.WeekLabel}}</small></a>
+  </nav>
   <dl class="stats">
-    <div><dt>floors climbed</dt><dd>{{.TotalFloors}}</dd></div>
+    <div><dt>floors{{if .Week}} this week{{end}}</dt><dd>{{.TotalFloors}}</dd></div>
+    <div><dt>climbed{{if .Week}} this week{{end}}</dt><dd>{{.TotalMetres}}</dd></div>
     <div><dt>{{plural .TotalClimbs "climb" "climbs"}}</dt><dd>{{.TotalClimbs}}</dd></div>
     <div><dt>{{plural .Climbers "climber" "climbers"}}</dt><dd>{{.Climbers}}</dd></div>
   </dl>
 </section>
+
+{{if .Champions}}
+<section class="champion">
+  <span class="crown" aria-hidden="true">👑</span>
+  <div>
+    <p class="eyebrow">Climber of the week · {{.LastWeek}}</p>
+    <strong>{{range $i, $c := .Champions}}{{if $i}} & {{end}}{{$c.Name}}{{end}}</strong>
+    <span class="meta">{{(index .Champions 0).Floors}} floors</span>
+  </div>
+</section>
+{{end}}
+
+{{with .Goal}}
+<section class="goal" aria-label="Office goal">
+  <div class="goal-head">
+    <p class="eyebrow">Office goal</p>
+    <p><strong>{{$.OfficeMetres}}</strong> climbed together · next: {{.Target.Emoji}} <strong>{{.Target.Name}}</strong> ({{metres .Target.Metres}})</p>
+  </div>
+  <div class="bar big" role="progressbar" aria-valuenow="{{.Pct}}" aria-valuemin="0" aria-valuemax="100"><span style="width: {{.Pct}}%"></span></div>
+  <ol class="goal-steps">
+    {{range .Steps}}<li class="{{if .Done}}done{{end}}">{{if .Done}}✓{{else}}{{.Emoji}}{{end}} {{.Short}}</li>{{end}}
+  </ol>
+  {{with .Reached}}<p class="meta">🎉 Together we climbed {{.Name}}!</p>{{end}}
+</section>
+{{end}}
 
 {{if .Podium}}
 <section class="podium" aria-label="Top three">
@@ -25,6 +55,7 @@
     <span class="avatar big">{{initials $p.Name}}</span>
     <span class="place-name">{{$p.Name}}{{if $p.OnFire}} 🔥{{end}}</span>
     <span class="place-floors"><strong>{{$p.Floors}}</strong> floors</span>
+    {{if $p.Compare}}<span class="place-compare">{{$p.Compare}}</span>{{end}}
     <div class="block"><span>{{$p.Rank}}</span></div>
   </div>
   {{end}}
@@ -39,8 +70,8 @@
       <span class="rank">{{.Rank}}</span>
       <span class="avatar">{{initials .Name}}</span>
       <div class="who">
-        <span class="name">{{.Name}}{{if .OnFire}} <span class="streak" title="{{.Today}} climbs today — on a streak!">🔥</span>{{end}}</span>
-        <span class="meta">{{if .Department}}{{.Department}} · {{end}}{{.Climbs}} {{plural .Climbs "climb" "climbs"}} · {{ago .LastClimbAt}}</span>
+        <span class="name">{{.Name}}{{if .OnFire}} <span class="streak" title="{{.Today}} climbs today — on a streak!">🔥</span>{{end}}{{if .Badges}} <span class="badges">{{range .Badges}}<span title="{{.Name}}: {{.Desc}}">{{.Emoji}}</span>{{end}}</span>{{end}}</span>
+        <span class="meta">{{if .Climbs}}{{if .Compare}}{{.Compare}} · {{end}}{{.Climbs}} {{plural .Climbs "climb" "climbs"}} · {{ago .LastClimbAt}}{{else}}no climbs {{if $.Week}}this week{{else}}yet{{end}}{{end}}</span>
         <div class="bar" aria-hidden="true"><span style="width: {{pct .Floors $.Leader}}%"></span></div>
       </div>
       <span class="floors"><strong>{{.Floors}}</strong><small>floors</small></span>
@@ -49,6 +80,15 @@
   </ol>
   {{else}}
   <p class="empty">No climbers yet — the stairs are waiting.</p>
+  {{end}}
+  {{if .Standings}}
+  <details class="legend">
+    <summary>What do the badges mean?</summary>
+    <ul>
+      <li>🔥 next to a name: 6 or more climbs today</li>
+      <li>🥾 First climb · 🔥 On fire: 6 climbs in one day · 📅 10 working days in a row · 💯 100 floors · 🏔️ the height of Mount Kinabalu</li>
+    </ul>
+  </details>
   {{end}}
 </section>
 

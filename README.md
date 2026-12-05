@@ -7,14 +7,14 @@ See [PLAN.md](PLAN.md) for the phases and design decisions.
 
 | Path | Who | What |
 |---|---|---|
-| `/` | Colleagues with the access code | Leaderboard. `/?code=<code>` skips the code screen and gives Teams/Slack a link preview. |
+| `/` | Colleagues with the access code | Leaderboard with the office goal, badges and landmark comparisons. `/?view=week` shows this week. `/?code=<code>` skips the code screen and gives Teams/Slack a link preview. |
 | `/leaderboard.png` | Same | Leaderboard as an image for email. `?download=1` saves it as a file. |
 | `/login/<token>` | Contestants | Personal login link (made on `/admin/contestants`); logs the phone in for 180 days |
-| `/me` | Contestants | Their climbs and review status; log a climb with two photos or a video (`/me/climbs/new`) |
+| `/me` | Contestants | Their climbs, review status, badges and next landmark; log a climb with two photos or a video (`/me/climbs/new`) |
 | `/admin` | Admin (Basic Auth) | Log climbs, edit or delete mistakes, proof storage meter |
 | `/admin/review` | Admin | Review queue: approve (also in batches) or reject with a reason |
 | `/admin/contestants` | Admin | Add and edit contestants, make login links, hide them from the leaderboard |
-| `/admin/floors` | Admin | Floor labels as they appear on the wall (B1, G, 1, 2, 3, 3A, 5 …), and the default climb (e.g. G → 12) |
+| `/admin/floors` | Admin | Floor labels as they appear on the wall (B1, G, 1, 2, 3, 3A, 5 …), the default climb (e.g. G → 12), and the floor height used for landmark comparisons |
 | `/cron/keepalive` | Vercel cron | Daily query so the free Supabase project doesn't pause; deletes proof files no climb uses |
 
 ## Run locally

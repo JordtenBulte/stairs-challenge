@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"stairs-challenge/internal/config"
+	"stairs-challenge/internal/fun"
 	"stairs-challenge/internal/storage"
 	"stairs-challenge/internal/store"
 	"stairs-challenge/web"
@@ -89,6 +90,7 @@ func New(cfg *config.Config, db *store.Store) (http.Handler, error) {
 	admin.HandleFunc("GET /admin/floors", a.adminFloors)
 	admin.HandleFunc("POST /admin/floors", a.adminSaveFloors)
 	admin.HandleFunc("POST /admin/floors/defaults", a.adminSaveDefaultFloors)
+	admin.HandleFunc("POST /admin/floors/height", a.adminSaveHeight)
 	mux.Handle("/admin", a.requireAdmin(admin))
 	mux.Handle("/admin/", a.requireAdmin(admin))
 
@@ -140,7 +142,8 @@ func (a *App) loadTemplates() error {
 			}
 			return t.In(a.cfg.Location).Format(time.RFC3339)
 		},
-		"since": func(t time.Time) string { return a.ago(&t) },
+		"since":  func(t time.Time) string { return a.ago(&t) },
+		"metres": fun.Metres,
 		"dict": func(kv ...any) map[string]any {
 			m := map[string]any{}
 			for i := 0; i+1 < len(kv); i += 2 {
@@ -225,11 +228,15 @@ func (a *App) redirectWith(w http.ResponseWriter, r *http.Request, path string, 
 		slog.Error("admin action failed", "path", r.URL.Path, "err", err)
 		q.Set("err", "Something went wrong — nothing was saved.")
 	}
+	path, frag, _ := strings.Cut(path, "#") // the message goes before any #fragment
 	sep := "?"
 	if strings.Contains(path, "?") {
 		sep = "&"
 	}
-	http.Redirect(w, r, path+sep+q.Encode(), http.StatusSeeOther)
+	if frag != "" {
+		frag = "#" + frag
+	}
+	http.Redirect(w, r, path+sep+q.Encode()+frag, http.StatusSeeOther)
 }
 
 func flash(r *http.Request) map[string]any {

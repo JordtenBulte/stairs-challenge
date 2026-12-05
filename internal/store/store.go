@@ -6,12 +6,15 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"stairs-challenge/internal/fun"
 )
 
 // ErrUser is wrapped around errors that are safe and useful to show to the admin.
@@ -28,7 +31,7 @@ type Store struct {
 }
 
 // StreakClimbs is how many climbs in one day earn the 🔥.
-const StreakClimbs = 6
+const StreakClimbs = fun.OnFireClimbs
 
 var tzName = regexp.MustCompile(`^[A-Za-z0-9_+\-/]+$`)
 
@@ -89,15 +92,25 @@ type Standing struct {
 
 func (st Standing) OnFire() bool { return st.Today >= StreakClimbs }
 
-// Leaderboard returns active contestants, best first. Equal scores share a rank.
+// Leaderboard returns active contestants, best first, over all time. Equal scores share a rank.
 func (s *Store) Leaderboard(ctx context.Context) ([]Standing, error) {
+	return s.LeaderboardBetween(ctx, nil, nil)
+}
+
+// LeaderboardBetween counts only approved climbs from from (inclusive) to to (exclusive);
+// nil means no limit. Every active contestant is listed, also with 0 floors.
+func (s *Store) LeaderboardBetween(ctx context.Context, from, to *time.Time) ([]Standing, error) {
 	rows, err := s.pool.Query(ctx, `
-		select l.id::text, l.display_name, coalesce(l.department, ''), l.floors, l.climbs, l.last_climb_at,
-		       (select count(*) from climbs x
-		        where x.contestant_id = l.id and x.status = 'approved'
-		          and `+s.localDate("x.climbed_at")+` = `+s.localDate("now()")+`)::int
-		from leaderboard l
-		order by l.floors desc, l.climbs asc, l.display_name`)
+		select c.id::text, c.display_name, coalesce(c.department, ''),
+		       coalesce(sum(cl.floors), 0)::int, count(cl.id)::int, max(cl.climbed_at),
+		       count(cl.id) filter (where `+s.localDate("cl.climbed_at")+` = `+s.localDate("now()")+`)::int
+		from contestants c
+		left join climbs cl on cl.contestant_id = c.id and cl.status = 'approved'
+		     and ($1::timestamptz is null or cl.climbed_at >= $1)
+		     and ($2::timestamptz is null or cl.climbed_at < $2)
+		where c.active
+		group by c.id
+		order by 4 desc, 5 asc, c.display_name`, from, to)
 	if err != nil {
 		return nil, err
 	}
@@ -117,6 +130,29 @@ func (s *Store) Leaderboard(ctx context.Context) ([]Standing, error) {
 		}
 	}
 	return out, nil
+}
+
+// ClimbDays returns, per contestant, the days with approved climbs, for badges and streaks.
+func (s *Store) ClimbDays(ctx context.Context) (map[string][]fun.Day, error) {
+	rows, err := s.pool.Query(ctx, `
+		select contestant_id::text, `+s.localDate("climbed_at")+`, count(*)::int, sum(floors)::int
+		from climbs where status = 'approved'
+		group by 1, 2
+		order by 1, 2`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string][]fun.Day{}
+	for rows.Next() {
+		var id string
+		var d fun.Day
+		if err := rows.Scan(&id, &d.Date, &d.Climbs, &d.Floors); err != nil {
+			return nil, err
+		}
+		out[id] = append(out[id], d)
+	}
+	return out, rows.Err()
 }
 
 // ---------------------------------------------------------------- contestants
@@ -352,6 +388,41 @@ func (s *Store) SetDefaultFloors(ctx context.Context, from, to int) error {
 	if err == nil && tag.RowsAffected() != 2 {
 		return UserError("Unknown floor.")
 	}
+	return err
+}
+
+const (
+	settingSteps  = "steps_per_flight"
+	settingStepCm = "step_height_cm"
+)
+
+// Height returns the stairwell's steps per flight and step height, or the defaults.
+func (s *Store) Height(ctx context.Context) (fun.Height, error) {
+	h := fun.DefaultHeight
+	set, err := s.settings(ctx, settingSteps, settingStepCm)
+	if err != nil {
+		return h, err
+	}
+	if n, err := strconv.Atoi(set[settingSteps]); err == nil && n > 0 {
+		h.Steps = n
+	}
+	if cm, err := strconv.ParseFloat(set[settingStepCm], 64); err == nil && cm > 0 {
+		h.StepCm = cm
+	}
+	return h, nil
+}
+
+func (s *Store) SetHeight(ctx context.Context, h fun.Height) error {
+	if h.Steps < 1 || h.Steps > 60 {
+		return UserError("Steps per flight should be between 1 and 60.")
+	}
+	if h.StepCm < 10 || h.StepCm > 25 {
+		return UserError("A step is usually 15–20 cm high. Enter a height between 10 and 25 cm.")
+	}
+	_, err := s.pool.Exec(ctx, `
+		insert into settings (key, value) values ($1, $2), ($3, $4)
+		on conflict (key) do update set value = excluded.value`,
+		settingSteps, strconv.Itoa(h.Steps), settingStepCm, strconv.FormatFloat(h.StepCm, 'f', -1, 64))
 	return err
 }
 

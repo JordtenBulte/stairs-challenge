@@ -18,6 +18,7 @@ import (
 	"golang.org/x/image/font/opentype"
 	"golang.org/x/image/math/fixed"
 
+	"stairs-challenge/internal/fun"
 	"stairs-challenge/internal/store"
 )
 
@@ -32,7 +33,12 @@ func (a *App) leaderboardPNG(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, r, err)
 		return
 	}
-	img, err := drawLeaderboard(standings, time.Now().In(a.cfg.Location))
+	height, err := a.db.Height(r.Context())
+	if err != nil {
+		a.serverError(w, r, err)
+		return
+	}
+	img, err := drawLeaderboard(standings, height, time.Now().In(a.cfg.Location))
 	if err != nil {
 		a.serverError(w, r, err)
 		return
@@ -110,12 +116,12 @@ func loadFaces() (faces, error) {
 const (
 	imgW    = 1200
 	pad     = 64
-	headerH = 210
+	headerH = 260
 	rowH    = 68
 	footerH = 90
 )
 
-func drawLeaderboard(standings []store.Standing, now time.Time) (image.Image, error) {
+func drawLeaderboard(standings []store.Standing, height fun.Height, now time.Time) (image.Image, error) {
 	f, err := loadFaces()
 	if err != nil {
 		return nil, err
@@ -147,8 +153,20 @@ func drawLeaderboard(standings []store.Standing, now time.Time) (image.Image, er
 	}
 
 	text(img, f.title, colText, pad, 104, "Reaching for the Stairs")
+	metres := height.Metres(total)
 	text(img, f.sub, colMuted, pad, 150,
-		fmt.Sprintf("%s floors climbed together  ·  %s", thousands(total), now.Format("Mon 2 Jan 2006, 15:04")))
+		fmt.Sprintf("%s floors  ·  %s climbed together  ·  %s", thousands(total), fun.Metres(metres), now.Format("Mon 2 Jan 2006, 15:04")))
+
+	// The office goal with a progress bar.
+	goal := fun.OfficeGoal(metres)
+	label := fmt.Sprintf("Office goal: %s  %d%%", goal.Target.Name, goal.Pct)
+	text(img, f.small, colText, pad, 208, label)
+	gx0 := pad + measure(f.small, label) + 24
+	fillRoundRect(img, gx0, 194, imgW-pad, 208, 7, colTrack)
+	if goal.Pct > 0 {
+		gw := (imgW - pad - gx0) * goal.Pct / 100
+		fillRoundRect(img, gx0, 194, gx0+max(gw, 14), 208, 7, colAccent)
+	}
 
 	leader := 0
 	if rows > 0 {

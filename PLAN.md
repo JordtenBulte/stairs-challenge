@@ -90,15 +90,21 @@ Phase 2:  Browser ──signed upload URL, direct upload──► Supabase Stora
 - [x] 🔥 next to a contestant with 6+ climbs in a day (leaderboard, admin, review) — a streak, not a warning
 - Later: deputy reviewer role, notifications
 
-### Phase 3 — fun (low priority)
-- Height comparisons, using a configurable floor height (steps per floor × ~17 cm):
-  Menara KL 421 m · Petronas Twin Towers 452 m · Merdeka 118 679 m · Mount Kinabalu 4,095 m ·
-  Mount Everest 8,849 m. "You've climbed Petronas 1.4 times."
-- Shared office goal: one progress bar unlocking the next landmark (Merdeka 118 → Kinabalu → Everest)
-- Weekly leaderboard / climber of the week
-- Badges: first climb, 5 in a day, 10-day streak
+### Phase 3 — fun ✅
+- [x] Height comparisons, using a configurable floor height (steps per flight × step height, default
+  20 × 17 cm = 3.4 m, set on `/admin/floors`): Menara KL 421 m · Petronas 452 m · Merdeka 118 679 m ·
+  Burj Khalifa 828 m · Gunung Tahan 2,187 m · Mount Fuji 3,776 m · Mount Kinabalu 4,095 m ·
+  Mount Everest 8,849 m. "1.2× Petronas" on the leaderboard and "My climbs".
+- [x] Shared office goal: one progress bar, Merdeka 118 → Kinabalu → Everest → Everest ×2 …
+- [x] "This week" tab (Monday–Sunday, Malaysian time) and climber of the week (last week's winner; ties share)
+- [x] Badges: 🥾 first climb · 🔥 6 climbs in a day · 📅 10 working days in a row (weekends don't break it) ·
+  💯 100 floors · 🏔️ the height of Kinabalu on your own
+- [x] Share image shows metres and the office goal
+
+### Later
 - End date → freeze leaderboard, show winner
-- Optional: Entra ID SSO, email notifications, audit log of admin edits
+- Deputy reviewer, notifications
+- Optional: Entra ID SSO, audit log of admin edits
 
 ## Plan limits to keep in mind
 - **Supabase free:** 500 MB database, 1 GB storage, 50 MB per file, pauses after ~7 idle days.

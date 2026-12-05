@@ -8,10 +8,18 @@ import (
 	"strings"
 	"time"
 
+	"stairs-challenge/internal/fun"
 	"stairs-challenge/internal/store"
 )
 
 // ---------------------------------------------------------------- public
+
+// boardRow is one leaderboard line with its Phase 3 extras.
+type boardRow struct {
+	store.Standing
+	Compare string      // e.g. "1.2× Petronas"
+	Badges  []fun.Badge // earned badges, all time
+}
 
 func (a *App) leaderboard(w http.ResponseWriter, r *http.Request) {
 	if !a.unlocked(w, r) {
@@ -20,19 +28,60 @@ func (a *App) leaderboard(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	standings, err := a.db.Leaderboard(r.Context())
+	ctx := r.Context()
+	now := time.Now().In(a.cfg.Location)
+	week := r.URL.Query().Get("view") == "week"
+	thisWeek := fun.WeekStart(now)
+	lastWeek := thisWeek.AddDate(0, 0, -7)
+
+	h, err := a.db.Height(ctx)
+	if err != nil {
+		a.serverError(w, r, err)
+		return
+	}
+	allTime, err := a.db.Leaderboard(ctx)
+	if err != nil {
+		a.serverError(w, r, err)
+		return
+	}
+	standings := allTime
+	if week {
+		if standings, err = a.db.LeaderboardBetween(ctx, &thisWeek, nil); err != nil {
+			a.serverError(w, r, err)
+			return
+		}
+	}
+	prevWeek, err := a.db.LeaderboardBetween(ctx, &lastWeek, &thisWeek)
+	if err != nil {
+		a.serverError(w, r, err)
+		return
+	}
+	days, err := a.db.ClimbDays(ctx)
 	if err != nil {
 		a.serverError(w, r, err)
 		return
 	}
 
-	var totalFloors, totalClimbs, climbers int
-	for _, s := range standings {
+	// Climber of the week: the best of last week (Monday to Sunday). Equal scores share it.
+	var champions []store.Standing
+	for _, s := range prevWeek {
+		if s.Rank == 1 && s.Floors > 0 {
+			champions = append(champions, s)
+		}
+	}
+
+	var totalFloors, totalClimbs, climbers, allFloors int
+	rows := make([]boardRow, len(standings))
+	for i, s := range standings {
 		totalFloors += s.Floors
 		totalClimbs += s.Climbs
 		if s.Floors > 0 {
 			climbers++
 		}
+		rows[i] = boardRow{s, fun.Compare(h.Metres(s.Floors)), fun.Earned(fun.Badges(days[s.ID], h, now))}
+	}
+	for _, s := range allTime {
+		allFloors += s.Floors
 	}
 	leader := 0
 	if len(standings) > 0 {
@@ -40,8 +89,8 @@ func (a *App) leaderboard(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Podium: the top three, only once they've actually climbed something.
-	var podium []store.Standing
-	for _, s := range standings {
+	var podium []boardRow
+	for _, s := range rows {
 		if len(podium) == 3 || s.Floors == 0 {
 			break
 		}
@@ -57,16 +106,23 @@ func (a *App) leaderboard(w http.ResponseWriter, r *http.Request) {
 		meName = m.Name
 	}
 	a.render(w, http.StatusOK, "leaderboard", map[string]any{
-		"MeName":      meName,
-		"Standings":   standings,
-		"Podium":      podium,
-		"Leader":      leader,
-		"TotalFloors": totalFloors,
-		"TotalClimbs": totalClimbs,
-		"Climbers":    climbers,
-		"ImageURL":    imageURL,
-		"ShareURL":    shareURL,
-		"UpdatedAt":   time.Now().In(a.cfg.Location).Format("Mon 2 Jan, 15:04"),
+		"MeName":       meName,
+		"Week":         week,
+		"WeekLabel":    thisWeek.Format("2 Jan") + " – " + thisWeek.AddDate(0, 0, 6).Format("2 Jan"),
+		"LastWeek":     lastWeek.Format("2 Jan") + " – " + lastWeek.AddDate(0, 0, 6).Format("2 Jan"),
+		"Champions":    champions,
+		"Standings":    rows,
+		"Podium":       podium,
+		"Leader":       leader,
+		"TotalFloors":  totalFloors,
+		"TotalMetres":  fun.Metres(h.Metres(totalFloors)),
+		"TotalClimbs":  totalClimbs,
+		"Climbers":     climbers,
+		"OfficeMetres": fun.Metres(h.Metres(allFloors)),
+		"Goal":         fun.OfficeGoal(h.Metres(allFloors)),
+		"ImageURL":     imageURL,
+		"ShareURL":     shareURL,
+		"UpdatedAt":    now.Format("Mon 2 Jan, 15:04"),
 	})
 }
 
@@ -282,6 +338,14 @@ func (a *App) adminFloors(w http.ResponseWriter, r *http.Request) {
 	}
 	data := flash(r)
 	data["Floors"] = floors
+	h, err := a.db.Height(r.Context())
+	if err != nil {
+		a.serverError(w, r, err)
+		return
+	}
+	data["Height"] = h
+	data["PerFloor"] = strconv.FormatFloat(h.PerFloor(), 'f', 2, 64)
+	data["DefaultClimb"] = fun.Metres(h.Metres(defaults.To - defaults.From))
 	data["Defaults"] = defaults
 	data["TopFlight"] = floors[len(floors)-1].Flight
 	data["Labels"] = strings.Join(labels, ", ")
@@ -308,4 +372,14 @@ func (a *App) adminSaveDefaultFloors(w http.ResponseWriter, r *http.Request) {
 		err = a.db.SetDefaultFloors(r.Context(), from, to)
 	}
 	a.redirectWith(w, r, "/admin/floors", err, "Default floors saved.")
+}
+
+func (a *App) adminSaveHeight(w http.ResponseWriter, r *http.Request) {
+	steps, err1 := strconv.Atoi(strings.TrimSpace(r.FormValue("steps")))
+	cm, err2 := strconv.ParseFloat(strings.ReplaceAll(strings.TrimSpace(r.FormValue("step_cm")), ",", "."), 64)
+	err := store.UserError("Enter the number of steps and the step height in cm.")
+	if err1 == nil && err2 == nil {
+		err = a.db.SetHeight(r.Context(), fun.Height{Steps: steps, StepCm: cm})
+	}
+	a.redirectWith(w, r, "/admin/floors#height", err, "Floor height saved.")
 }
