@@ -18,6 +18,7 @@
 
 <section class="card">
   <h2>{{len .Contestants}} {{plural (len .Contestants) "contestant" "contestants"}}</h2>
+  <p class="meta">Contestants log their own climbs through a personal login link. Press <strong>Create login link</strong> to get one to send them in Teams.</p>
   {{if .Contestants}}
   <ul class="list">
     {{range .Contestants}}
@@ -34,7 +35,7 @@
         <a class="btn ghost small" href="/admin/contestants/{{.ID}}/edit">Edit</a>
         {{if .Active}}
         <form method="post" action="/admin/contestants/{{.ID}}/link"{{if .LinkAt}} data-confirm="Make a new login link for {{.Name}}? Their current link stops working and they're logged out."{{end}}>
-          <button class="btn ghost small" type="submit">{{if .LinkAt}}New link{{else}}Login link{{end}}</button>
+          <button class="btn ghost small" type="submit">{{if .LinkAt}}New login link{{else}}Create login link{{end}}</button>
         </form>
         {{end}}
         <form method="post" action="/admin/contestants/{{.ID}}/active">
