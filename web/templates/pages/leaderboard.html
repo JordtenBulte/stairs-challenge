@@ -23,7 +23,7 @@
   {{range $i, $p := .Podium}}
   <div class="place place-{{$i}} medal-{{$p.Rank}}">
     <span class="avatar big">{{initials $p.Name}}</span>
-    <span class="place-name">{{$p.Name}}</span>
+    <span class="place-name">{{$p.Name}}{{if $p.OnFire}} 🔥{{end}}</span>
     <span class="place-floors"><strong>{{$p.Floors}}</strong> floors</span>
     <div class="block"><span>{{$p.Rank}}</span></div>
   </div>
@@ -39,7 +39,7 @@
       <span class="rank">{{.Rank}}</span>
       <span class="avatar">{{initials .Name}}</span>
       <div class="who">
-        <span class="name">{{.Name}}</span>
+        <span class="name">{{.Name}}{{if .OnFire}} <span class="streak" title="{{.Today}} climbs today — on a streak!">🔥</span>{{end}}</span>
         <span class="meta">{{if .Department}}{{.Department}} · {{end}}{{.Climbs}} {{plural .Climbs "climb" "climbs"}} · {{ago .LastClimbAt}}</span>
         <div class="bar" aria-hidden="true"><span style="width: {{pct .Floors $.Leader}}%"></span></div>
       </div>
@@ -55,7 +55,8 @@
 <footer class="share">
   <p>Updated {{.UpdatedAt}} · Floors risen from the ground floor toward the 12th · Proof or it didn't happen.</p>
   <div class="actions">
-    <a class="btn" href="/leaderboard.png?download=1">Download image</a>
+    {{if .MeName}}<a class="btn" href="/me/climbs/new">Log a climb</a>{{end}}
+    <a class="btn{{if .MeName}} ghost{{end}}" href="/leaderboard.png?download=1">Download image</a>
     <button class="btn ghost" type="button" data-copy="{{.ShareURL}}">Copy link</button>
   </div>
 </footer>

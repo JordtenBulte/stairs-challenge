@@ -1,0 +1,68 @@
+{{define "title"}}Review · Stairs admin{{end}}
+{{define "proof"}}
+<figure class="proof">
+  {{if .URL}}
+    {{if .IsVideo}}<video src="{{.URL}}" controls preload="metadata" playsinline></video>
+    {{else}}<a href="{{.URL}}" target="_blank" rel="noopener"><img src="{{.URL}}" alt="{{.Role}} photo" loading="lazy"></a>{{end}}
+  {{else}}<div class="missing">File not found</div>{{end}}
+  <figcaption>
+    <strong>{{if eq .Role "start"}}Start{{else if eq .Role "end"}}End{{else}}Video{{end}}</strong>
+    {{if .TakenAt}}· {{if eq .TakenSource "photo"}}taken{{else}}<span title="The file has no recording date; this is the date the phone gave the file, which is less reliable.">file date</span>{{end}} {{takenTime .TakenAt}}{{else}}· no date found{{end}}
+  </figcaption>
+</figure>
+{{end}}
+{{define "content"}}
+<section class="card">
+  <h1>Review</h1>
+  {{if .Climbs}}
+  <p class="lede">Oldest first. Photos and videos are deleted as soon as you approve or reject a climb.</p>
+  <label class="check-all"><input type="checkbox" data-check-all> Select all</label>
+  {{else}}
+  <p class="empty">Nothing waiting for review. 🎉</p>
+  {{end}}
+</section>
+
+{{range .Climbs}}
+<article class="card review">
+  <header class="review-head">
+    <input type="checkbox" name="id" value="{{.ID}}" form="batch" aria-label="Select climb of {{.ContestantName}}">
+    <div>
+      <strong>{{.ContestantName}}</strong>{{if .OnFire}} <span class="streak" title="{{.DayClimbs}} climbs that day — on a streak!">🔥</span>{{end}}
+      <span class="pill">{{.FromLabel}} → {{.ToLabel}} · {{.Floors}} {{plural .Floors "floor" "floors"}}</span>
+      <div class="meta">Climbed {{localTime .ClimbedAt}} · sent {{since .CreatedAt}}{{if .Edited}} · edited {{since .UpdatedAt}}{{end}}</div>
+      {{if .Note}}<div class="meta">“{{.Note}}”</div>{{end}}
+    </div>
+  </header>
+  {{if .PhotosReversed}}<p class="notice">The end photo was taken <strong>before</strong> the start photo.</p>{{end}}
+  {{with .PhotoGapMinutes}}<p class="notice">The photos were taken {{.}} minutes apart (more than {{$.MaxGapMinutes}}).</p>{{end}}
+  {{if .OnFire}}<p class="notice good">🔥 {{.DayClimbs}} climbs that day — on a streak!</p>{{end}}
+  <div class="photos">
+    {{with .StartProof}}{{template "proof" .}}{{end}}
+    {{with .EndProof}}{{template "proof" .}}{{end}}
+    {{with .VideoProof}}{{template "proof" .}}{{end}}
+  </div>
+  <div class="review-actions">
+    <form method="post" action="/admin/review/approve">
+      <input type="hidden" name="id" value="{{.ID}}">
+      <button class="btn" type="submit">Approve</button>
+    </form>
+    <details class="reject">
+      <summary class="btn ghost">Reject…</summary>
+      <form method="post" action="/admin/review/{{.ID}}/reject">
+        {{range $.Reasons}}<label class="radio"><input type="radio" name="reason" value="{{.}}"> {{.}}</label>{{end}}
+        <label>Or in your own words
+          <input type="text" name="reason_text" maxlength="200">
+        </label>
+        <button class="btn danger" type="submit">Reject climb</button>
+      </form>
+    </details>
+  </div>
+</article>
+{{end}}
+
+{{if .Climbs}}
+<form id="batch" method="post" action="/admin/review/approve" class="batchbar" data-confirm="Approve all selected climbs?">
+  <button class="btn" type="submit" data-selected-label="Approve selected">Approve selected</button>
+</form>
+{{end}}
+{{end}}

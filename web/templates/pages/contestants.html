@@ -6,7 +6,7 @@
     <label class="span-2">Name
       <input type="text" name="name" required maxlength="60" autocomplete="off">
     </label>
-    <label>Email <small>(optional, used for login in Phase 2)</small>
+    <label>Email <small>(optional)</small>
       <input type="email" name="email" maxlength="120" autocomplete="off">
     </label>
     <label>Team <small>(optional)</small>
@@ -27,10 +27,16 @@
         <div>
           <strong>{{.Name}}</strong>{{if not .Active}} <span class="pill">hidden</span>{{end}}
           <div class="meta">{{.Floors}} floors · {{.Climbs}} {{plural .Climbs "climb" "climbs"}}{{if .Department}} · {{.Department}}{{end}}{{if .Email}} · {{.Email}}{{end}}</div>
+          <div class="meta">{{if .LinkAt}}Login link made {{localTime .LinkAt}}{{else}}No login link yet{{end}}</div>
         </div>
       </div>
       <div class="actions">
         <a class="btn ghost small" href="/admin/contestants/{{.ID}}/edit">Edit</a>
+        {{if .Active}}
+        <form method="post" action="/admin/contestants/{{.ID}}/link"{{if .LinkAt}} data-confirm="Make a new login link for {{.Name}}? Their current link stops working and they're logged out."{{end}}>
+          <button class="btn ghost small" type="submit">{{if .LinkAt}}New link{{else}}Login link{{end}}</button>
+        </form>
+        {{end}}
         <form method="post" action="/admin/contestants/{{.ID}}/active">
           {{if .Active}}
           <input type="hidden" name="active" value="0">

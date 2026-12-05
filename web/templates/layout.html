@@ -17,9 +17,19 @@
     <a class="brand" href="/admin"><img src="/static/favicon.svg" alt="" width="22" height="22"> Stairs admin</a>
     <nav>
       <a href="/admin" {{if eq .Nav "climbs"}}aria-current="page"{{end}}>Climbs</a>
+      <a href="/admin/review" {{if eq .Nav "review"}}aria-current="page"{{end}}>Review{{if .PendingCount}} <span class="count">{{.PendingCount}}</span>{{end}}</a>
       <a href="/admin/contestants" {{if eq .Nav "contestants"}}aria-current="page"{{end}}>Contestants</a>
       <a href="/admin/floors" {{if eq .Nav "floors"}}aria-current="page"{{end}}>Floors</a>
       <a href="/">Leaderboard ↗</a>
+    </nav>
+  </header>
+  {{else if .MeNav}}
+  <header class="adminbar">
+    <a class="brand" href="/me"><img src="/static/favicon.svg" alt="" width="22" height="22"> Stairs</a>
+    <nav>
+      <a href="/me" {{if eq .MeNav "climbs"}}aria-current="page"{{end}}>My climbs</a>
+      <a href="/me/climbs/new" {{if eq .MeNav "new"}}aria-current="page"{{end}}>Log a climb</a>
+      <a href="/">Leaderboard</a>
     </nav>
   </header>
   {{end}}

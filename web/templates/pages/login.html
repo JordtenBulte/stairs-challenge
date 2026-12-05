@@ -1,0 +1,13 @@
+{{define "title"}}Reaching for the Stairs{{end}}
+{{define "content"}}
+<section class="gate">
+  <div class="stairs-art" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <h1>Reaching for the Stairs</h1>
+  {{if .Invalid}}
+  <p class="lede">That login link doesn't work anymore. Ask the challenge host for a new one.</p>
+  {{else}}
+  <p class="lede">To log your climbs, open the personal link you got from the challenge host — on the phone you'll use for the photos.</p>
+  {{end}}
+  <p><a class="btn ghost" href="/">See the leaderboard</a></p>
+</section>
+{{end}}

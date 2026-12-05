@@ -1,7 +1,9 @@
 package app
 
 import (
+	"context"
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
@@ -9,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"stairs-challenge/internal/store"
 )
 
 const (
@@ -92,4 +96,98 @@ func (a *App) requireAdmin(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// ---------------------------------------------------------------- contestants (Phase 2)
+
+const (
+	meCookie   = "stairs_me"
+	meLifetime = 180 * 24 * time.Hour
+)
+
+type ctxKey struct{}
+
+// newLoginToken makes the secret part of a personal login link. Only its hash is stored.
+func newLoginToken() (token string, hash []byte) {
+	b := make([]byte, 24)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	token = base64.RawURLEncoding.EncodeToString(b)
+	return token, hashToken(token)
+}
+
+func hashToken(token string) []byte {
+	h := sha256.Sum256([]byte(token))
+	return h[:]
+}
+
+// meSignature binds the session to the contestant's current login link, so making a new link
+// logs out every phone that used the old one.
+func (a *App) meSignature(id, expires string, loginHash []byte) string {
+	mac := hmac.New(sha256.New, a.cfg.SessionSecret)
+	mac.Write([]byte("me|" + id + "|" + expires + "|"))
+	mac.Write(loginHash)
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+}
+
+func (a *App) setMeCookie(w http.ResponseWriter, id string, loginHash []byte) {
+	exp := time.Now().Add(meLifetime)
+	expStr := strconv.FormatInt(exp.Unix(), 10)
+	http.SetCookie(w, &http.Cookie{
+		Name:     meCookie,
+		Value:    id + "." + expStr + "." + a.meSignature(id, expStr, loginHash),
+		Path:     "/",
+		Expires:  exp,
+		HttpOnly: true,
+		Secure:   a.cfg.SecureCookies,
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
+// currentContestant returns the contestant logged in on this device, if any.
+func (a *App) currentContestant(r *http.Request) (store.Contestant, bool) {
+	c, err := r.Cookie(meCookie)
+	if err != nil {
+		return store.Contestant{}, false
+	}
+	parts := strings.Split(c.Value, ".")
+	if len(parts) != 3 {
+		return store.Contestant{}, false
+	}
+	id, expStr, sig := parts[0], parts[1], parts[2]
+	exp, err := strconv.ParseInt(expStr, 10, 64)
+	if err != nil || time.Now().Unix() > exp {
+		return store.Contestant{}, false
+	}
+	me, hash, err := a.db.LoginHash(r.Context(), id)
+	if err != nil {
+		return store.Contestant{}, false
+	}
+	return me, hmac.Equal([]byte(sig), []byte(a.meSignature(id, expStr, hash)))
+}
+
+// requireContestant lets logged-in contestants through and sends everyone else to a help page.
+func (a *App) requireContestant(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		me, ok := a.currentContestant(r)
+		if !ok {
+			if r.Method == http.MethodGet {
+				a.render(w, http.StatusUnauthorized, "login", map[string]any{})
+			} else {
+				http.Error(w, "Your login expired. Open your personal link again.", http.StatusUnauthorized)
+			}
+			return
+		}
+		// Logged-in contestants can always see the leaderboard, also after the access code changes.
+		if !a.hasGateCookie(r) {
+			a.setGateCookie(w)
+		}
+		next(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, me)))
+	}
+}
+
+func me(r *http.Request) store.Contestant {
+	c, _ := r.Context().Value(ctxKey{}).(store.Contestant)
+	return c
 }

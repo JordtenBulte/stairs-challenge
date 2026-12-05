@@ -20,6 +20,12 @@ type Config struct {
 	BaseURL       string // e.g. https://stairs.example.com, used for absolute links (optional)
 	Location      *time.Location
 	SecureCookies bool
+
+	// Proof files (Phase 2). With SupabaseURL set, they go to Supabase Storage; without it,
+	// to the local folder ProofDir (development only).
+	SupabaseURL        string // e.g. https://<project-ref>.supabase.co
+	SupabaseServiceKey string // service_role or secret key, used server-side only
+	ProofDir           string
 }
 
 func FromEnv() (*Config, error) {
@@ -39,6 +45,16 @@ func FromEnv() (*Config, error) {
 		AdminPassword: get("ADMIN_PASSWORD", true),
 		CronSecret:    get("CRON_SECRET", false),
 		BaseURL:       strings.TrimRight(get("BASE_URL", false), "/"),
+
+		SupabaseURL:        strings.TrimRight(get("SUPABASE_URL", false), "/"),
+		SupabaseServiceKey: get("SUPABASE_SERVICE_ROLE_KEY", false),
+		ProofDir:           get("PROOF_DIR", false),
+	}
+	if c.SupabaseURL != "" && c.SupabaseServiceKey == "" {
+		missing = append(missing, "SUPABASE_SERVICE_ROLE_KEY")
+	}
+	if c.ProofDir == "" {
+		c.ProofDir = ".proofs"
 	}
 	secret := get("SESSION_SECRET", true)
 	if len(missing) > 0 {

@@ -1,0 +1,43 @@
+{{define "title"}}My climbs · Reaching for the Stairs{{end}}
+{{define "content"}}
+<section class="card me-hero">
+  <p class="eyebrow">Hi {{firstName .Me.Name}}</p>
+  {{with .Standing}}
+  <h1>{{.Floors}} {{plural .Floors "floor" "floors"}}</h1>
+  <p class="meta">{{if gt .Floors 0}}#{{.Rank}} of {{$.Contestants}} · {{end}}{{.Climbs}} approved {{plural .Climbs "climb" "climbs"}}{{if .OnFire}} · 🔥 on a streak today{{end}}</p>
+  {{end}}
+  {{if .Pending}}<p class="meta">{{.Pending}} {{plural .Pending "climb is" "climbs are"}} waiting for review. They count once approved.</p>{{end}}
+  <a class="btn" href="/me/climbs/new">Log a climb</a>
+</section>
+
+<section class="card">
+  <h2>My climbs</h2>
+  {{if .Climbs}}
+  <ul class="list">
+    {{range .Climbs}}
+    <li>
+      <div>
+        <span class="pill">{{.FromLabel}} → {{.ToLabel}} · {{.Floors}} {{plural .Floors "floor" "floors"}}</span>
+        {{if eq .Status "pending"}}<span class="pill warn">In review</span>
+        {{else if eq .Status "approved"}}<span class="pill good">Approved</span>
+        {{else}}<span class="pill bad">Not approved</span>{{end}}
+        {{if .OnFire}}<span class="streak" title="{{.DayClimbs}} climbs that day">🔥</span>{{end}}
+        <div class="meta">{{localTime .ClimbedAt}}{{if .Note}} · {{.Note}}{{end}}</div>
+        {{if .RejectReason}}<div class="meta reason">{{.RejectReason}}</div>{{end}}
+      </div>
+      {{if eq .Status "pending"}}
+      <div class="actions">
+        <a class="btn ghost small" href="/me/climbs/{{.ID}}/edit">Edit</a>
+        <form method="post" action="/me/climbs/{{.ID}}/delete" data-confirm="Withdraw this climb? Its photos are deleted.">
+          <button class="btn ghost small" type="submit">Withdraw</button>
+        </form>
+      </div>
+      {{end}}
+    </li>
+    {{end}}
+  </ul>
+  {{else}}
+  <p class="empty">No climbs yet. Take a photo at the start floor, climb, take one at the end floor — then log it here.</p>
+  {{end}}
+</section>
+{{end}}

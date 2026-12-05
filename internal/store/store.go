@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -23,7 +24,31 @@ func UserError(format string, args ...any) error {
 
 type Store struct {
 	pool *pgxpool.Pool
+	tz   string // IANA time zone for "same day" questions, e.g. Asia/Kuala_Lumpur
 }
+
+// StreakClimbs is how many climbs in one day earn the 🔥.
+const StreakClimbs = 6
+
+var tzName = regexp.MustCompile(`^[A-Za-z0-9_+\-/]+$`)
+
+// SetTimeZone sets the zone that decides which climbs fall on the same day.
+func (s *Store) SetTimeZone(name string) error {
+	if !tzName.MatchString(name) {
+		return fmt.Errorf("invalid time zone %q", name)
+	}
+	s.tz = name
+	return nil
+}
+
+// localDate is SQL for the local calendar date of a timestamptz expression. The zone is
+// checked by SetTimeZone, so it is safe to inline.
+func (s *Store) localDate(expr string) string {
+	return "((" + expr + ") at time zone '" + s.tz + "')::date"
+}
+
+// Pool exposes the connection pool, for Supabase Storage's file list.
+func (s *Store) Pool() *pgxpool.Pool { return s.pool }
 
 // Open connects to Postgres. It is tuned for Supabase's transaction pooler (port 6543),
 // which does not support named prepared statements, and for short-lived serverless instances.
@@ -39,7 +64,7 @@ func Open(ctx context.Context, url string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Store{pool: pool}, nil
+	return &Store{pool: pool, tz: "Asia/Kuala_Lumpur"}, nil
 }
 
 func (s *Store) Close() { s.pool.Close() }
@@ -59,20 +84,26 @@ type Standing struct {
 	Floors      int
 	Climbs      int
 	LastClimbAt *time.Time
+	Today       int // approved climbs today
 }
+
+func (st Standing) OnFire() bool { return st.Today >= StreakClimbs }
 
 // Leaderboard returns active contestants, best first. Equal scores share a rank.
 func (s *Store) Leaderboard(ctx context.Context) ([]Standing, error) {
 	rows, err := s.pool.Query(ctx, `
-		select id::text, display_name, coalesce(department, ''), floors, climbs, last_climb_at
-		from leaderboard
-		order by floors desc, climbs asc, display_name`)
+		select l.id::text, l.display_name, coalesce(l.department, ''), l.floors, l.climbs, l.last_climb_at,
+		       (select count(*) from climbs x
+		        where x.contestant_id = l.id and x.status = 'approved'
+		          and `+s.localDate("x.climbed_at")+` = `+s.localDate("now()")+`)::int
+		from leaderboard l
+		order by l.floors desc, l.climbs asc, l.display_name`)
 	if err != nil {
 		return nil, err
 	}
 	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Standing, error) {
 		var st Standing
-		err := r.Scan(&st.ID, &st.Name, &st.Department, &st.Floors, &st.Climbs, &st.LastClimbAt)
+		err := r.Scan(&st.ID, &st.Name, &st.Department, &st.Floors, &st.Climbs, &st.LastClimbAt, &st.Today)
 		return st, err
 	})
 	if err != nil {
@@ -99,6 +130,7 @@ type Contestant struct {
 	Floors     int
 	Climbs     int
 	CreatedAt  time.Time
+	LinkAt     *time.Time // when the current personal login link was made
 }
 
 func (s *Store) Contestants(ctx context.Context) ([]Contestant, error) {
@@ -106,7 +138,7 @@ func (s *Store) Contestants(ctx context.Context) ([]Contestant, error) {
 		select c.id::text, c.display_name, coalesce(c.email, ''), coalesce(c.department, ''), c.active,
 		       coalesce(sum(cl.floors) filter (where cl.status = 'approved'), 0)::int,
 		       count(cl.id) filter (where cl.status = 'approved')::int,
-		       c.created_at
+		       c.created_at, c.login_link_created_at
 		from contestants c
 		left join climbs cl on cl.contestant_id = c.id
 		group by c.id
@@ -116,7 +148,7 @@ func (s *Store) Contestants(ctx context.Context) ([]Contestant, error) {
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Contestant, error) {
 		var c Contestant
-		err := r.Scan(&c.ID, &c.Name, &c.Email, &c.Department, &c.Active, &c.Floors, &c.Climbs, &c.CreatedAt)
+		err := r.Scan(&c.ID, &c.Name, &c.Email, &c.Department, &c.Active, &c.Floors, &c.Climbs, &c.CreatedAt, &c.LinkAt)
 		return c, err
 	})
 }
@@ -355,7 +387,17 @@ type Climb struct {
 	Status         string
 	Source         string
 	Note           string
+	RejectReason   string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	DayClimbs      int // the contestant's climbs that day, rejected ones not counted
+	Proofs         []Proof
 }
+
+func (c Climb) OnFire() bool { return c.DayClimbs >= StreakClimbs }
+
+// Edited reports whether the contestant changed the climb after sending it.
+func (c Climb) Edited() bool { return c.UpdatedAt.Sub(c.CreatedAt) > time.Minute }
 
 type NewClimb struct {
 	ContestantID string
@@ -416,27 +458,37 @@ func (s *Store) UpdateClimb(ctx context.Context, id string, c NewClimb) error {
 	return err
 }
 
-const selectClimbs = `
+func (s *Store) selectClimbs() string {
+	return `
 	select cl.id::text, c.id::text, c.display_name, cl.from_flight, cl.to_flight, f1.label, f2.label,
-	       cl.floors, cl.climbed_at, cl.status, cl.source, coalesce(cl.note, '')
+	       cl.floors, cl.climbed_at, cl.status, cl.source, coalesce(cl.note, ''),
+	       coalesce(cl.reject_reason, ''), cl.created_at, cl.updated_at,
+	       (select count(*) from climbs x
+	        where x.contestant_id = cl.contestant_id and x.status <> 'rejected'
+	          and ` + s.localDate("x.climbed_at") + ` = ` + s.localDate("cl.climbed_at") + `)::int
 	from climbs cl
 	join contestants c on c.id = cl.contestant_id
 	join floors f1 on f1.flight = cl.from_flight
 	join floors f2 on f2.flight = cl.to_flight`
+}
 
 func scanClimb(r pgx.CollectableRow) (Climb, error) {
 	var c Climb
 	err := r.Scan(&c.ID, &c.ContestantID, &c.ContestantName, &c.FromFlight, &c.ToFlight, &c.FromLabel, &c.ToLabel,
-		&c.Floors, &c.ClimbedAt, &c.Status, &c.Source, &c.Note)
+		&c.Floors, &c.ClimbedAt, &c.Status, &c.Source, &c.Note,
+		&c.RejectReason, &c.CreatedAt, &c.UpdatedAt, &c.DayClimbs)
 	return c, err
 }
 
 // Climb returns one climb by id.
 func (s *Store) Climb(ctx context.Context, id string) (Climb, error) {
-	rows, err := s.pool.Query(ctx, selectClimbs+` where cl.id = $1`, id)
+	rows, err := s.pool.Query(ctx, s.selectClimbs()+` where cl.id = $1`, id)
 	if err == nil {
 		var c Climb
 		c, err = pgx.CollectExactlyOneRow(rows, scanClimb)
+		if err == nil {
+			err = s.attachProofs(ctx, []*Climb{&c})
+		}
 		if err == nil {
 			return c, nil
 		}
@@ -448,7 +500,7 @@ func (s *Store) Climb(ctx context.Context, id string) (Climb, error) {
 }
 
 func (s *Store) RecentClimbs(ctx context.Context, limit int) ([]Climb, error) {
-	rows, err := s.pool.Query(ctx, selectClimbs+`
+	rows, err := s.pool.Query(ctx, s.selectClimbs()+`
 	order by cl.climbed_at desc, cl.created_at desc
 	limit $1`, limit)
 	if err != nil {
@@ -457,12 +509,25 @@ func (s *Store) RecentClimbs(ctx context.Context, limit int) ([]Climb, error) {
 	return pgx.CollectRows(rows, scanClimb)
 }
 
-func (s *Store) DeleteClimb(ctx context.Context, id string) error {
-	_, err := s.pool.Exec(ctx, `delete from climbs where id = $1`, id)
+// DeleteClimb removes a climb and returns its proof files, for removal from Storage.
+func (s *Store) DeleteClimb(ctx context.Context, id string) ([]string, error) {
+	paths, err := s.deleteClimbs(ctx, `id = $1`, id)
 	if isCode(err, "22P02") {
-		return UserError("Climb not found.")
+		return nil, UserError("Climb not found.")
 	}
-	return err
+	return paths, err
+}
+
+// deleteClimbs deletes the climbs matching where (on table climbs) and returns their live proof files.
+func (s *Store) deleteClimbs(ctx context.Context, where string, args ...any) ([]string, error) {
+	rows, err := s.pool.Query(ctx, `
+		with gone as (delete from climbs where `+where+` returning id)
+		select p.storage_path from proofs p
+		where p.climb_id in (select id from gone) and p.deleted_at is null and p.storage_path is not null`, args...)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
 func isCode(err error, code string) bool {

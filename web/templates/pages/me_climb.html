@@ -1,0 +1,79 @@
+{{define "title"}}{{if .Edit}}Edit climb{{else}}Log a climb{{end}} · Reaching for the Stairs{{end}}
+{{define "head"}}<script src="/static/climb.js" defer></script>{{end}}
+{{define "slot"}}
+<div class="slot" data-role="{{.Role}}"{{with .Proof}} data-path="{{.Path}}" data-url="{{.URL}}" data-type="{{.ContentType}}" data-taken="{{isoTime .TakenAt}}" data-source="{{.TakenSource}}"{{end}}>
+  <span class="slot-title">{{.Title}}</span>
+  <label class="pick">
+    <img alt="" hidden>
+    <video muted playsinline preload="metadata" hidden></video>
+    <span class="pick-hint">{{.Hint}}</span>
+    <input type="file" accept="{{.Accept}}" class="sr-only">
+  </label>
+  <p class="slot-meta meta"></p>
+  <input type="hidden" name="{{.Role}}_path" value="{{with .Proof}}{{.Path}}{{end}}">
+  <input type="hidden" name="{{.Role}}_taken_at" value="{{with .Proof}}{{isoTime .TakenAt}}{{end}}">
+  <input type="hidden" name="{{.Role}}_taken_source" value="{{with .Proof}}{{.TakenSource}}{{end}}">
+</div>
+{{end}}
+{{define "content"}}
+{{$c := .Climb}}
+<section class="card">
+  <h1>{{if .Edit}}Edit climb{{else}}Log a climb{{end}}</h1>
+  <noscript><p class="flash err">This form needs JavaScript to upload your photos.</p></noscript>
+  <form id="climb-form" method="post" action="{{if .Edit}}/me/climbs/{{$c.ID}}{{else}}/me/climbs{{end}}" class="form-grid"
+        data-max-gap="{{.MaxGapMinutes}}" data-max-bytes="{{.MaxBytes}}" data-tz="{{.TZ}}">
+    <label>From floor
+      <select name="from">
+        {{range .Floors}}{{if lt .Flight $.TopFlight}}<option value="{{.Flight}}" {{if eq .Flight $c.FromFlight}}selected{{end}}>{{.Label}}</option>{{end}}{{end}}
+      </select>
+    </label>
+    <label>To floor
+      <select name="to">
+        {{range .Floors}}{{if gt .Flight 0}}<option value="{{.Flight}}" {{if eq .Flight $c.ToFlight}}selected{{end}}>{{.Label}}</option>{{end}}{{end}}
+      </select>
+    </label>
+
+    <fieldset class="span-2 mode">
+      <legend>Proof</legend>
+      <label><input type="radio" name="mode" value="photos" {{if not .Video}}checked{{end}}> Two photos</label>
+      <label><input type="radio" name="mode" value="video" {{if .Video}}checked{{end}}> One short video</label>
+    </fieldset>
+
+    <div class="span-2" data-panel="photos">
+      <p class="meta">A photo at the start floor and one at the end floor, with the floor number in view.</p>
+      <div class="slots">
+        {{template "slot" (dict "Role" "start" "Title" "Start floor" "Hint" "📷 Add start photo" "Accept" "image/*" "Proof" $c.StartProof)}}
+        {{template "slot" (dict "Role" "end" "Title" "End floor" "Hint" "📷 Add end photo" "Accept" "image/*" "Proof" $c.EndProof)}}
+      </div>
+      <div class="notices" aria-live="polite"></div>
+      <button class="btn ghost small" type="button" data-swap hidden>⇅ Swap start and end photo</button>
+    </div>
+
+    <div class="span-2" data-panel="video" hidden>
+      <p class="meta">Film the floor number at the start, climb, and film the number at the end. At most 50 MB — about 30 seconds.</p>
+      <div class="slots one">
+        {{template "slot" (dict "Role" "video" "Title" "Video" "Hint" "🎥 Add video" "Accept" "video/*" "Proof" $c.VideoProof)}}
+      </div>
+    </div>
+
+    <label>When
+      <input type="datetime-local" name="climbed_at" value="{{inputTime $c.ClimbedAt}}" required>
+      <small data-when-hint hidden>Taken from your start photo.</small>
+    </label>
+    <label>Note <small>(optional)</small>
+      <input type="text" name="note" value="{{$c.Note}}" maxlength="200">
+    </label>
+
+    <p class="span-2 status" role="status" aria-live="polite"></p>
+    <div class="form-actions span-2">
+      {{if .Edit}}<a class="btn ghost" href="/me">Cancel</a>{{end}}
+      <button class="btn" type="submit">{{if .Edit}}Save changes{{else}}Send for review{{end}}</button>
+    </div>
+  </form>
+</section>
+{{if .Edit}}
+<form method="post" action="/me/climbs/{{$c.ID}}/delete" data-confirm="Withdraw this climb? Its photos are deleted." class="center">
+  <button class="btn ghost small" type="submit">Withdraw this climb</button>
+</form>
+{{end}}
+{{end}}

@@ -1,5 +1,11 @@
 {{define "title"}}Climbs · Stairs admin{{end}}
 {{define "content"}}
+{{if .PendingCount}}
+<a class="card callout" href="/admin/review">
+  <strong>{{.PendingCount}} {{plural .PendingCount "climb is" "climbs are"}} waiting for review</strong>
+  <span class="btn small">Review →</span>
+</a>
+{{end}}
 <section class="card">
   <h1>Log a climb</h1>
   {{if .Contestants}}
@@ -40,9 +46,9 @@
     {{range .Climbs}}
     <li>
       <div>
-        <strong>{{.ContestantName}}</strong>
+        <strong>{{.ContestantName}}</strong>{{if .OnFire}} <span class="streak" title="{{.DayClimbs}} climbs that day — on a streak!">🔥</span>{{end}}
         <span class="pill">{{.FromLabel}} → {{.ToLabel}} · {{.Floors}} {{plural .Floors "floor" "floors"}}</span>
-        {{if ne .Status "approved"}}<span class="pill warn">{{.Status}}</span>{{end}}
+        {{if eq .Status "pending"}}<a class="pill warn" href="/admin/review">in review</a>{{else if eq .Status "rejected"}}<span class="pill bad">rejected</span>{{end}}
         <div class="meta">{{localTime .ClimbedAt}}{{if .Note}} · {{.Note}}{{end}}</div>
       </div>
       <div class="actions">
@@ -58,4 +64,13 @@
   <p class="empty">No climbs logged yet.</p>
   {{end}}
 </section>
+
+{{with .Storage}}
+<section class="card">
+  <h2>Proof storage</h2>
+  <div class="meter{{if .Warn}} warn{{end}}" aria-hidden="true"><span style="width: {{.Pct}}%"></span></div>
+  <p class="meta">{{mb .Used}} of {{mb .Limit}} used ({{.Pct}}%). Files are deleted as soon as you review a climb.
+  {{if .Warn}}<strong>Almost full:</strong> review waiting climbs to make room. At 90% contestants can't upload anymore and are asked to tell you.{{end}}</p>
+</section>
+{{end}}
 {{end}}

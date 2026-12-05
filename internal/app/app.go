@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"stairs-challenge/internal/config"
+	"stairs-challenge/internal/storage"
 	"stairs-challenge/internal/store"
 	"stairs-challenge/web"
 )
@@ -23,6 +24,7 @@ import (
 type App struct {
 	cfg   *config.Config
 	db    *store.Store
+	files storage.Storage // proof photos and videos
 	pages map[string]*template.Template
 }
 
@@ -38,12 +40,31 @@ func New(cfg *config.Config, db *store.Store) (http.Handler, error) {
 	if err != nil {
 		return nil, err
 	}
-	mux.Handle("GET /static/", cacheFor(24*time.Hour, http.StripPrefix("/static/", http.FileServerFS(static))))
+	mux.Handle("GET /static/", cacheFor(time.Hour, http.StripPrefix("/static/", http.FileServerFS(static))))
+
+	if cfg.SupabaseURL != "" {
+		a.files = storage.NewSupabase(cfg.SupabaseURL, cfg.SupabaseServiceKey, db.Pool())
+	} else {
+		local := storage.NewLocal(cfg.ProofDir, cfg.SessionSecret)
+		a.files = local
+		mux.Handle(local.Prefix(), local.Handler())
+		slog.Warn("SUPABASE_URL not set: proof files are kept in a local folder (development only)", "dir", cfg.ProofDir)
+	}
 
 	// Public (behind the shared access code)
 	mux.HandleFunc("GET /{$}", a.leaderboard)
 	mux.HandleFunc("POST /unlock", a.unlock)
 	mux.HandleFunc("GET /leaderboard.png", a.leaderboardPNG)
+
+	// Contestants (personal login link → cookie)
+	mux.HandleFunc("GET /login/{token}", a.login)
+	mux.HandleFunc("GET /me", a.requireContestant(a.myPage))
+	mux.HandleFunc("GET /me/climbs/new", a.requireContestant(a.myClimbForm))
+	mux.HandleFunc("GET /me/climbs/{id}/edit", a.requireContestant(a.myClimbForm))
+	mux.HandleFunc("POST /me/climbs", a.requireContestant(a.mySaveClimb))
+	mux.HandleFunc("POST /me/climbs/{id}", a.requireContestant(a.mySaveClimb))
+	mux.HandleFunc("POST /me/climbs/{id}/delete", a.requireContestant(a.myDeleteClimb))
+	mux.HandleFunc("POST /me/uploads", a.requireContestant(a.myUpload))
 
 	// Ops
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { fmt.Fprintln(w, "ok") })
@@ -61,6 +82,10 @@ func New(cfg *config.Config, db *store.Store) (http.Handler, error) {
 	admin.HandleFunc("GET /admin/contestants/{id}/edit", a.adminEditContestant)
 	admin.HandleFunc("POST /admin/contestants/{id}", a.adminUpdateContestant)
 	admin.HandleFunc("POST /admin/contestants/{id}/active", a.adminSetActive)
+	admin.HandleFunc("POST /admin/contestants/{id}/link", a.adminLoginLink)
+	admin.HandleFunc("GET /admin/review", a.adminReview)
+	admin.HandleFunc("POST /admin/review/approve", a.adminApprove)
+	admin.HandleFunc("POST /admin/review/{id}/reject", a.adminReject)
 	admin.HandleFunc("GET /admin/floors", a.adminFloors)
 	admin.HandleFunc("POST /admin/floors", a.adminSaveFloors)
 	admin.HandleFunc("POST /admin/floors/defaults", a.adminSaveDefaultFloors)
@@ -69,19 +94,22 @@ func New(cfg *config.Config, db *store.Store) (http.Handler, error) {
 
 	// Reject cross-site form posts (CSRF): browsers resend Basic Auth credentials automatically.
 	csrf := http.NewCrossOriginProtection()
-	return securityHeaders(csrf.Handler(mux)), nil
+	return securityHeaders(a.files.Origin(), csrf.Handler(mux)), nil
 }
 
-func securityHeaders(next http.Handler) http.Handler {
+// securityHeaders sets the usual headers. filesOrigin is where proof files are uploaded to and
+// shown from (Supabase Storage), or empty when this server serves them itself.
+func securityHeaders(filesOrigin string, next http.Handler) http.Handler {
+	csp := "default-src 'self'; img-src 'self' data: blob: " + filesOrigin + "; media-src 'self' blob: " + filesOrigin +
+		"; connect-src 'self' " + filesOrigin + "; style-src 'self' 'unsafe-inline'; script-src 'self'; " +
+		"form-action 'self'; frame-ancestors 'none'"
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("X-Robots-Tag", "noindex, nofollow")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "same-origin")
-		h.Set("Content-Security-Policy",
-			"default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; "+
-				"form-action 'self'; frame-ancestors 'none'")
+		h.Set("Content-Security-Policy", csp)
 		next.ServeHTTP(w, r)
 	})
 }
@@ -100,7 +128,34 @@ func (a *App) loadTemplates() error {
 		"ago":       a.ago,
 		"localTime": func(t time.Time) string { return t.In(a.cfg.Location).Format("Mon 2 Jan, 15:04") },
 		"inputTime": a.inputTime,
-		"initials":  initials,
+		"takenTime": func(t *time.Time) string {
+			if t == nil {
+				return ""
+			}
+			return t.In(a.cfg.Location).Format("Mon 2 Jan, 15:04:05")
+		},
+		"isoTime": func(t *time.Time) string {
+			if t == nil {
+				return ""
+			}
+			return t.In(a.cfg.Location).Format(time.RFC3339)
+		},
+		"since": func(t time.Time) string { return a.ago(&t) },
+		"dict": func(kv ...any) map[string]any {
+			m := map[string]any{}
+			for i := 0; i+1 < len(kv); i += 2 {
+				m[kv[i].(string)] = kv[i+1]
+			}
+			return m
+		},
+		"mb": func(b int64) string { return fmt.Sprintf("%.0f MB", float64(b)/1e6) },
+		"firstName": func(name string) string {
+			if f := strings.Fields(name); len(f) > 0 {
+				return f[0]
+			}
+			return name
+		},
+		"initials": initials,
 		"pct": func(v, max int) int {
 			if max <= 0 {
 				return 0
@@ -134,6 +189,11 @@ func (a *App) render(w http.ResponseWriter, status int, page string, data map[st
 	if !ok {
 		http.Error(w, "unknown page "+page, http.StatusInternalServerError)
 		return
+	}
+	if _, admin := data["Nav"]; admin {
+		if n, err := a.db.PendingCount(context.Background()); err == nil {
+			data["PendingCount"] = n
+		}
 	}
 	var buf bytes.Buffer
 	if err := t.ExecuteTemplate(&buf, "layout", data); err != nil {
@@ -200,7 +260,49 @@ func (a *App) keepalive(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, r, err)
 		return
 	}
-	fmt.Fprintln(w, "ok")
+	removed, err := a.cleanupFiles(ctx)
+	if err != nil {
+		slog.Error("proof cleanup", "err", err)
+	}
+	fmt.Fprintf(w, "ok, removed %d unused proof files\n", removed)
+}
+
+// cleanupFiles deletes files that no climb uses: uploads for climbs that were never sent, and
+// files whose deletion after review failed. Files younger than a day are left alone, as someone
+// may still be filling in the form.
+func (a *App) cleanupFiles(ctx context.Context) (int, error) {
+	objs, err := a.files.List(ctx)
+	if err != nil {
+		return 0, err
+	}
+	live, err := a.db.LiveProofPaths(ctx)
+	if err != nil {
+		return 0, err
+	}
+	var unused []string
+	for _, o := range objs {
+		if !live[o.Path] && time.Since(o.Created) > 24*time.Hour {
+			unused = append(unused, o.Path)
+		}
+	}
+	return len(unused), a.files.Delete(ctx, unused)
+}
+
+// deleteFiles removes proof files after review or withdrawal. A failure is only logged: the
+// daily cleanup tries again.
+func (a *App) deleteFiles(ctx context.Context, paths []string) {
+	var keep []string
+	for _, p := range paths {
+		if p != "" {
+			keep = append(keep, p)
+		}
+	}
+	if len(keep) == 0 {
+		return
+	}
+	if err := a.files.Delete(ctx, keep); err != nil {
+		slog.Error("delete proof files", "paths", keep, "err", err)
+	}
 }
 
 // ---------------------------------------------------------------- helpers

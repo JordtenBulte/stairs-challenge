@@ -52,7 +52,12 @@ func (a *App) leaderboard(w http.ResponseWriter, r *http.Request) {
 	imageURL := a.baseURL(r) + "/leaderboard.png?code=" + url.QueryEscape(a.cfg.AccessCode)
 	shareURL := a.baseURL(r) + "/?code=" + url.QueryEscape(a.cfg.AccessCode)
 
+	var meName string
+	if m, ok := a.currentContestant(r); ok {
+		meName = m.Name
+	}
 	a.render(w, http.StatusOK, "leaderboard", map[string]any{
+		"MeName":      meName,
 		"Standings":   standings,
 		"Podium":      podium,
 		"Leader":      leader,
@@ -110,6 +115,7 @@ func (a *App) adminDashboard(w http.ResponseWriter, r *http.Request) {
 	data["Defaults"] = defaults
 	data["TopFlight"] = floors[len(floors)-1].Flight
 	data["Climbs"] = climbs
+	data["Storage"] = a.storageStatus(r)
 	data["Now"] = a.inputTime(time.Now())
 	data["Last"] = r.URL.Query().Get("last") // keep the same contestant selected after adding
 	data["Nav"] = "climbs"
@@ -195,7 +201,8 @@ func (a *App) adminUpdateClimb(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) adminDeleteClimb(w http.ResponseWriter, r *http.Request) {
-	err := a.db.DeleteClimb(r.Context(), r.PathValue("id"))
+	paths, err := a.db.DeleteClimb(r.Context(), r.PathValue("id"))
+	a.deleteFiles(r.Context(), paths)
 	a.redirectWith(w, r, "/admin", err, "Climb deleted.")
 }
 

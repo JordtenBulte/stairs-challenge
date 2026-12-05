@@ -31,6 +31,9 @@ func main() {
 		log.Fatal(err)
 	}
 	defer db.Close()
+	if err := db.SetTimeZone(cfg.Location.String()); err != nil {
+		log.Fatal(err)
+	}
 	if err := db.Ping(ctx); err != nil {
 		log.Fatalf("database: %v", err)
 	}

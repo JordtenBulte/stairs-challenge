@@ -74,17 +74,21 @@ Phase 2:  Browser ──signed upload URL, direct upload──► Supabase Stora
 - [x] Edit logged climbs (contestant, floors, time, note)
 - [x] Basement floors and floors above the office; choose the default climb (G → 12)
 
-### Phase 2 — self-service with proof and review (can go live before the December leave)
-- Personal login links (create / regenerate from the admin page)
-- Contestant page: submit a climb (from/to floor, time) with proof
-  - Default proof: photo at start floor + photo at end floor
-  - Optional short video, capped at ~30 s / 50 MB (Supabase free plan limit per file)
-- Review queue that works well on a phone: approve / reject with reason, in batches
-- Proof files deleted from Storage immediately after review
-- Storage usage shown on the admin page; uploads refused with a friendly message near the 1 GB limit
-- Automatic flag: unusually many climbs per day stay pending even if entered by the admin
-- Optional deputy reviewer role
-- Climbs submitted from Europe-time reviews: show "waiting for review" clearly so nobody worries
+### Phase 2 — self-service with proof and review
+- [x] Personal login links (create / regenerate from the admin page); a new link logs out the old one
+- [x] Contestant page: submit a climb (from/to floor, time) with proof, edit or withdraw it while in review
+  - Default proof: photo at start floor + photo at end floor, scaled down on the phone before upload
+  - Or one short video, at most 50 MB (Supabase free plan limit per file)
+  - The photos' original "date taken" (EXIF) is read on the phone and shown to the reviewer. A
+    swapped order or more than 10 minutes between the photos gives a warning (with a swap button),
+    never a block. Without EXIF, the file date is used and labelled as such.
+  - The climb time is filled in from the start photo until the contestant changes it
+- [x] Review queue that works well on a phone: approve / reject with reason, approve in batches
+- [x] Proof files deleted from Storage immediately after review; daily cleanup of unused uploads
+- [x] Storage usage shown on the admin page; uploads refused near the 1 GB limit, asking the
+  contestant to tell the challenge host
+- [x] 🔥 next to a contestant with 6+ climbs in a day (leaderboard, admin, review) — a streak, not a warning
+- Later: deputy reviewer role, notifications
 
 ### Phase 3 — fun (low priority)
 - Height comparisons, using a configurable floor height (steps per floor × ~17 cm):

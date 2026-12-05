@@ -1,0 +1,17 @@
+{{define "title"}}Login link for {{.Contestant.Name}} · Stairs admin{{end}}
+{{define "content"}}
+<section class="card">
+  <h1>Login link for {{.Contestant.Name}}</h1>
+  <p class="lede">Send this to {{firstName .Contestant.Name}} in Teams. It's shown only now: if it gets lost, make a new one.
+    Anyone with the link can log climbs as {{firstName .Contestant.Name}}.</p>
+  {{$msg := printf "Hi %s! Here's your personal link for Reaching for the Stairs: %s\n\nOpen it on your phone to log your climbs with a photo at the start and end floor. It logs you in, so please don't share it." (firstName .Contestant.Name) .Link}}
+  <label>Message
+    <textarea rows="5" readonly>{{$msg}}</textarea>
+  </label>
+  <div class="form-actions">
+    <button class="btn" type="button" data-copy="{{$msg}}">Copy message</button>
+    <button class="btn ghost" type="button" data-copy="{{.Link}}">Copy link only</button>
+  </div>
+  <p><a href="/admin/contestants">← Back to contestants</a></p>
+</section>
+{{end}}
