@@ -1,5 +1,5 @@
 {{define "title"}}{{if .Edit}}Edit climb{{else}}Log a climb{{end}} · Reaching for the Stairs{{end}}
-{{define "head"}}<script src="/static/climb.js" defer></script>{{end}}
+{{define "head"}}<script src="{{asset "climb.js"}}" defer></script>{{end}}
 {{define "slot"}}
 <div class="slot" data-role="{{.Role}}"{{with .Proof}} data-path="{{.Path}}" data-url="{{.URL}}" data-type="{{.ContentType}}" data-taken="{{isoTime .TakenAt}}" data-source="{{.TakenSource}}"{{end}}>
   <span class="slot-title">{{.Title}}</span>

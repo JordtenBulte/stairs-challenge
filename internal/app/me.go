@@ -100,6 +100,7 @@ func (a *App) myPage(w http.ResponseWriter, r *http.Request) {
 		}
 		data["Teams"] = true
 		data["Prefs"] = prefs
+		data["TeamsSaved"] = r.URL.Query().Get("teams") == "saved"
 	}
 	data["Me"] = m
 	data["Climbs"] = climbs

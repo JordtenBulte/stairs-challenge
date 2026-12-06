@@ -310,15 +310,21 @@ fieldset.mode input, label.radio input { width: auto; }
 
 .js .js-hide { display: none; }
 
-.switches { display: grid; gap: 4px; }
+.switches { display: grid; }
 .switch-row {
   display: flex; align-items: center; justify-content: space-between; gap: 16px;
-  font-weight: 400; cursor: pointer; padding: 8px 0; margin: 0;
+  margin: 0; padding: 12px 0; font-weight: 400; cursor: pointer;
 }
-.switch-row.main { font-weight: 700; font-size: 1.1rem; }
-.switch-group { border: 0; margin: 0 0 4px; padding: 0 0 0 14px; border-left: 2px solid var(--border); min-width: 0; }
-.switch-group.off { opacity: 0.45; }
+.switch-text { display: grid; gap: 2px; line-height: 1.35; }
+.switch-text small { font-size: 0.8rem; }
+.switch-row.main strong { font-size: 1.05rem; }
+.switch-group { border: 0; margin: 0; padding: 0; min-width: 0; }
+.switch-group .switch-row { border-top: 1px solid var(--border); }
 .switch-group.off .switch-row { cursor: default; }
+.switch-group.off .switch-text, .switch-group.off .switch { opacity: 0.4; }
+.save-row { display: flex; align-items: center; gap: 12px; min-height: 2rem; margin-top: 8px; }
+.save-status { color: var(--ok); font-weight: 600; font-size: 0.9rem; }
+.save-status.err { color: var(--err); }
 .switch {
   appearance: none; -webkit-appearance: none; flex: none; position: relative; cursor: inherit;
   width: 2.75rem; height: 1.6rem; margin: 0; padding: 0; border-radius: 999px;

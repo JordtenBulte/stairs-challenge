@@ -543,11 +543,10 @@ func prefsFromForm(r *http.Request) store.NotifyPrefs {
 }
 
 func (a *App) mySaveNotify(w http.ResponseWriter, r *http.Request) {
-	p := prefsFromForm(r)
-	err := a.db.SetNotifyPrefs(r.Context(), me(r).ID, p)
-	msg := "Saved your message choices."
-	if !p.All {
-		msg = "Saved: no more messages in Teams."
+	if err := a.db.SetNotifyPrefs(r.Context(), me(r).ID, prefsFromForm(r)); err != nil {
+		a.redirectWith(w, r, "/me#teams", err, "")
+		return
 	}
-	a.redirectWith(w, r, "/me#teams", err, msg)
+	// The card shows "Saved ✓" next to its button (see myPage).
+	http.Redirect(w, r, "/me?teams=saved#teams", http.StatusSeeOther)
 }

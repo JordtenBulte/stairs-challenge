@@ -6,10 +6,10 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#0b1224">
   <title>{{template "title" .}}</title>
-  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="icon" href="{{asset "favicon.svg"}}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{asset "style.css"}}">
   {{block "head" .}}{{end}}
-  <script src="/static/app.js" defer></script>
+  <script src="{{asset "app.js"}}" defer></script>
   {{block "analytics" .}}
   <!-- Vercel Web Analytics and Speed Insights: served by Vercel from this domain when enabled for the project. -->
   <script src="/_vercel/insights/script.js" defer></script>
@@ -19,7 +19,7 @@
 <body>
   {{if .Nav}}
   <header class="adminbar">
-    <a class="brand" href="/admin"><img src="/static/favicon.svg" alt="" width="22" height="22"> Stairs admin</a>
+    <a class="brand" href="/admin"><img src="{{asset "favicon.svg"}}" alt="" width="22" height="22"> Stairs admin</a>
     <nav>
       <a href="/admin" {{if eq .Nav "climbs"}}aria-current="page"{{end}}>Climbs</a>
       <a href="/admin/review" {{if eq .Nav "review"}}aria-current="page"{{end}}>Review{{if .PendingCount}} <span class="count">{{.PendingCount}}</span>{{end}}</a>
@@ -32,7 +32,7 @@
   </header>
   {{else if .MeNav}}
   <header class="adminbar">
-    <a class="brand" href="/me"><img src="/static/favicon.svg" alt="" width="22" height="22"> Stairs</a>
+    <a class="brand" href="/me"><img src="{{asset "favicon.svg"}}" alt="" width="22" height="22"> Stairs</a>
     <nav>
       <a href="/me" {{if eq .MeNav "climbs"}}aria-current="page"{{end}}>My climbs</a>
       <a href="/me/climbs/new" {{if eq .MeNav "new"}}aria-current="page"{{end}}>Log a climb</a>
@@ -54,20 +54,23 @@
 <div class="switches" data-notify>
   <input type="hidden" name="notify_form" value="1">
   <label class="switch-row main">
-    <span>Messages in Teams</span>
+    <span class="switch-text">
+      <strong>Messages in Teams</strong>
+      <small>Turn off to get no messages at all</small>
+    </span>
     <input type="checkbox" class="switch" role="switch" name="notify_all" value="1" data-notify-main {{if .Prefs.All}}checked{{end}}>
   </label>
   <fieldset class="switch-group{{if not .Prefs.All}} off{{end}}" aria-label="Which messages">
     <label class="switch-row">
-      <span>✅ A climb is approved</span>
+      <span class="switch-text">✅ A climb is approved</span>
       <input type="checkbox" class="switch" role="switch" name="notify_approved" value="1" {{if .Prefs.Approved}}checked{{end}}>
     </label>
     <label class="switch-row">
-      <span>A climb isn't approved, with the reason</span>
+      <span class="switch-text">↩️ A climb isn't approved, with the reason</span>
       <input type="checkbox" class="switch" role="switch" name="notify_rejected" value="1" {{if .Prefs.Rejected}}checked{{end}}>
     </label>
     <label class="switch-row">
-      <span>🏃 Someone passes {{.Who}} on the leaderboard</span>
+      <span class="switch-text">🏃 Someone passes {{.Who}} on the leaderboard</span>
       <input type="checkbox" class="switch" role="switch" name="notify_overtaken" value="1" {{if .Prefs.Overtaken}}checked{{end}}>
     </label>
   </fieldset>

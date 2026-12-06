@@ -44,11 +44,16 @@ document.addEventListener("change", async (e) => {
   const form = e.target.closest("form[data-autosave]");
   if (!form) return;
   const status = form.querySelector("[data-status]");
-  status.textContent = "Saving…";
+  const show = (text, failed) => {
+    status.textContent = text;
+    status.classList.toggle("err", !!failed);
+  };
+  show("Saving…");
   try {
     const res = await fetch(form.action, { method: "POST", body: new FormData(form), credentials: "same-origin" });
-    status.textContent = res.ok && !res.url.includes("err=") ? "Saved ✓" : "Couldn't save. Please try again.";
+    if (res.ok && !res.url.includes("err=")) show("Saved ✓");
+    else show("Couldn't save. Please try again.", true);
   } catch {
-    status.textContent = "Couldn't save. Please try again.";
+    show("Couldn't save. Please try again.", true);
   }
 });

@@ -4,10 +4,13 @@ package app
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"html/template"
+	"io"
 	"io/fs"
 	"log/slog"
 	"math"
@@ -30,10 +33,18 @@ type App struct {
 	files storage.Storage // proof photos and videos
 	pages map[string]*template.Template
 	teams *notify.Teams // nil when Teams messages are off
+
+	// static is a short hash of the static files. Their URLs carry it (?v=…), so after a
+	// deploy browsers never mix a new page with an old cached style sheet or script.
+	static string
 }
 
 func New(cfg *config.Config, db *store.Store) (http.Handler, error) {
 	a := &App{cfg: cfg, db: db, pages: map[string]*template.Template{}}
+	var err error
+	if a.static, err = staticVersion(); err != nil {
+		return nil, err
+	}
 	if err := a.loadTemplates(); err != nil {
 		return nil, err
 	}
@@ -133,11 +144,35 @@ func securityHeaders(filesOrigin string, next http.Handler) http.Handler {
 	})
 }
 
+// cacheFor sets how long browsers keep static files. Versioned URLs (?v=…) change with every
+// deploy that changes the files, so those can be kept for good.
 func cacheFor(d time.Duration, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", fmt.Sprintf("public, max-age=%d", int(d.Seconds())))
+		if r.URL.Query().Get("v") != "" {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		} else {
+			w.Header().Set("Cache-Control", fmt.Sprintf("public, max-age=%d", int(d.Seconds())))
+		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// staticVersion hashes every static file, for cache-busting URLs.
+func staticVersion() (string, error) {
+	h := sha256.New()
+	err := fs.WalkDir(web.FS, "static", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := fs.ReadFile(web.FS, p)
+		if err != nil {
+			return err
+		}
+		io.WriteString(h, p)
+		h.Write(b)
+		return nil
+	})
+	return hex.EncodeToString(h.Sum(nil))[:10], err
 }
 
 // ---------------------------------------------------------------- templates
@@ -145,6 +180,7 @@ func cacheFor(d time.Duration, next http.Handler) http.Handler {
 func (a *App) loadTemplates() error {
 	funcs := template.FuncMap{
 		"ago":       a.ago,
+		"asset":     func(name string) string { return "/static/" + name + "?v=" + a.static },
 		"localTime": func(t time.Time) string { return t.In(a.cfg.Location).Format("Mon 2 Jan, 15:04") },
 		"inputTime": a.inputTime,
 		"takenTime": func(t *time.Time) string {

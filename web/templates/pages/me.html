@@ -36,9 +36,9 @@
   <form method="post" action="/me/notifications" data-autosave>
     {{template "notifySwitches" dict "Prefs" .Prefs "Who" "me"}}
     <p class="meta">Messages come as a chat from the Workflows bot, on working days between 9:00 and 18:00.</p>
-    <div class="form-actions">
+    <div class="save-row">
       <button class="btn ghost small js-hide" type="submit">Save</button>
-      <span class="meta" data-status role="status"></span>
+      <span class="save-status" data-status role="status">{{if .TeamsSaved}}Saved ✓{{end}}</span>
     </div>
   </form>
 </section>
