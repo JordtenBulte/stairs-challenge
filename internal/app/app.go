@@ -4,6 +4,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"crypto/subtle"
 	"errors"
 	"fmt"
 	"html/template"
@@ -17,6 +18,7 @@ import (
 
 	"stairs-challenge/internal/config"
 	"stairs-challenge/internal/fun"
+	"stairs-challenge/internal/notify"
 	"stairs-challenge/internal/storage"
 	"stairs-challenge/internal/store"
 	"stairs-challenge/web"
@@ -27,6 +29,7 @@ type App struct {
 	db    *store.Store
 	files storage.Storage // proof photos and videos
 	pages map[string]*template.Template
+	teams *notify.Teams // nil when Teams messages are off
 }
 
 func New(cfg *config.Config, db *store.Store) (http.Handler, error) {
@@ -42,6 +45,11 @@ func New(cfg *config.Config, db *store.Store) (http.Handler, error) {
 		return nil, err
 	}
 	mux.Handle("GET /static/", cacheFor(time.Hour, http.StripPrefix("/static/", http.FileServerFS(static))))
+
+	if cfg.TeamsWebhookURL != "" {
+		a.teams = notify.NewTeams(cfg.TeamsWebhookURL)
+		db.SetNotify(true)
+	}
 
 	if cfg.SupabaseURL != "" {
 		a.files = storage.NewSupabase(cfg.SupabaseURL, cfg.SupabaseServiceKey, db.Pool())
@@ -66,10 +74,12 @@ func New(cfg *config.Config, db *store.Store) (http.Handler, error) {
 	mux.HandleFunc("POST /me/climbs/{id}", a.requireContestant(a.mySaveClimb))
 	mux.HandleFunc("POST /me/climbs/{id}/delete", a.requireContestant(a.myDeleteClimb))
 	mux.HandleFunc("POST /me/uploads", a.requireContestant(a.myUpload))
+	mux.HandleFunc("POST /me/notifications", a.requireContestant(a.mySaveNotify))
 
 	// Ops
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { fmt.Fprintln(w, "ok") })
 	mux.HandleFunc("GET /cron/keepalive", a.keepalive)
+	mux.HandleFunc("GET /cron/notify", a.cronNotify)
 
 	// Admin (Basic Auth)
 	admin := http.NewServeMux()
@@ -91,6 +101,10 @@ func New(cfg *config.Config, db *store.Store) (http.Handler, error) {
 	admin.HandleFunc("POST /admin/floors", a.adminSaveFloors)
 	admin.HandleFunc("POST /admin/floors/defaults", a.adminSaveDefaultFloors)
 	admin.HandleFunc("POST /admin/floors/height", a.adminSaveHeight)
+	admin.HandleFunc("GET /admin/messages", a.adminMessages)
+	admin.HandleFunc("POST /admin/messages", a.adminSaveMessages)
+	admin.HandleFunc("POST /admin/messages/test", a.adminTestMessage)
+	admin.HandleFunc("POST /admin/messages/send", a.adminSendMessages)
 	admin.HandleFunc("GET /admin/holidays", a.adminHolidays)
 	admin.HandleFunc("POST /admin/holidays", a.adminAddHoliday)
 	admin.HandleFunc("POST /admin/holidays/{date}/delete", a.adminDeleteHoliday)
@@ -259,9 +273,18 @@ func (a *App) baseURL(r *http.Request) string {
 	return scheme + "://" + r.Host
 }
 
-func (a *App) keepalive(w http.ResponseWriter, r *http.Request) {
-	if a.cfg.CronSecret == "" || r.Header.Get("Authorization") != "Bearer "+a.cfg.CronSecret {
+// cronAuthorized checks the "Authorization: Bearer <CRON_SECRET>" header of scheduled calls.
+func (a *App) cronAuthorized(w http.ResponseWriter, r *http.Request) bool {
+	want := "Bearer " + a.cfg.CronSecret
+	if a.cfg.CronSecret == "" || subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte(want)) != 1 {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return false
+	}
+	return true
+}
+
+func (a *App) keepalive(w http.ResponseWriter, r *http.Request) {
+	if !a.cronAuthorized(w, r) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
@@ -273,6 +296,9 @@ func (a *App) keepalive(w http.ResponseWriter, r *http.Request) {
 	removed, err := a.cleanupFiles(ctx)
 	if err != nil {
 		slog.Error("proof cleanup", "err", err)
+	}
+	if err := a.db.CleanupNotifications(ctx); err != nil {
+		slog.Error("message cleanup", "err", err)
 	}
 	fmt.Fprintf(w, "ok, removed %d unused proof files\n", removed)
 }

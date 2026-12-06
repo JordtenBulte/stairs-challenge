@@ -27,6 +27,11 @@ type Config struct {
 	SupabaseURL        string // e.g. https://<project-ref>.supabase.co
 	SupabaseServiceKey string // service_role or secret key, used server-side only
 	ProofDir           string
+
+	// Personal Teams messages (Phase 4): the URL of a Teams Workflows webhook. Empty turns
+	// messages off. NotifyAnyTime ignores office hours, for testing on staging only.
+	TeamsWebhookURL string
+	NotifyAnyTime   bool
 }
 
 func FromEnv() (*Config, error) {
@@ -50,6 +55,14 @@ func FromEnv() (*Config, error) {
 		SupabaseURL:        strings.TrimRight(get("SUPABASE_URL", false), "/"),
 		SupabaseServiceKey: get("SUPABASE_SERVICE_ROLE_KEY", false),
 		ProofDir:           get("PROOF_DIR", false),
+
+		TeamsWebhookURL: get("TEAMS_WEBHOOK_URL", false),
+		NotifyAnyTime:   get("NOTIFY_ANY_TIME", false) == "1",
+	}
+	if u, err := url.Parse(c.TeamsWebhookURL); c.TeamsWebhookURL != "" &&
+		(err != nil || !(u.Scheme == "https" || (u.Scheme == "http" && u.Hostname() == "localhost")) || u.Host == "" ||
+			u.Hostname() == "teams.microsoft.com") {
+		return nil, errors.New("TEAMS_WEBHOOK_URL must be the https URL from the workflow's \"When a Teams webhook request is received\" step")
 	}
 	if c.SupabaseURL != "" && c.SupabaseServiceKey == "" {
 		missing = append(missing, "SUPABASE_SERVICE_ROLE_KEY")

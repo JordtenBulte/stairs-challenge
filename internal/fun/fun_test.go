@@ -170,3 +170,34 @@ func TestWeekStart(t *testing.T) {
 		t.Errorf("Monday midnight = %v", got)
 	}
 }
+
+func TestOfficeHours(t *testing.T) {
+	kl, _ := time.LoadLocation("Asia/Kuala_Lumpur")
+	at := func(d string, h, m int) time.Time {
+		x := date(d)
+		return time.Date(x.Year(), x.Month(), x.Day(), h, m, 0, 0, kl)
+	}
+	hol := DefaultHolidays
+	cases := []struct {
+		t    time.Time
+		open bool
+		next time.Time
+	}{
+		{at("2026-12-07", 8, 59), false, at("2026-12-07", 9, 0)}, // Monday before 9
+		{at("2026-12-07", 9, 0), true, at("2026-12-08", 9, 0)},   // Monday 9:00
+		{at("2026-12-07", 17, 59), true, at("2026-12-08", 9, 0)}, // just before 18:00
+		{at("2026-12-07", 18, 0), false, at("2026-12-08", 9, 0)}, // 18:00 is closed
+		{at("2026-12-10", 20, 0), false, at("2026-12-14", 9, 0)}, // Thu evening, Fri 11 Dec holiday
+		{at("2026-12-11", 10, 0), false, at("2026-12-14", 9, 0)}, // on the holiday
+		{at("2026-12-05", 12, 0), false, at("2026-12-07", 9, 0)}, // Saturday
+		{at("2026-12-31", 19, 0), false, at("2027-01-04", 9, 0)}, // New Year's Eve → Mon 4 Jan
+	}
+	for _, c := range cases {
+		if got := hol.OfficeHours(c.t); got != c.open {
+			t.Errorf("OfficeHours(%v) = %v", c.t, got)
+		}
+		if got := hol.NextOfficeHours(c.t); !got.Equal(c.next) {
+			t.Errorf("NextOfficeHours(%v) = %v, want %v", c.t, got, c.next)
+		}
+	}
+}

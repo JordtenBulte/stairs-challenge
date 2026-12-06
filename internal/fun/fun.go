@@ -261,6 +261,28 @@ func (hs Holidays) On(t time.Time) (Holiday, bool) {
 	return Holiday{}, false
 }
 
+// Office hours, local time: messages are only sent on working days from OfficeStart to OfficeEnd.
+const (
+	OfficeStart = 9
+	OfficeEnd   = 18
+)
+
+// OfficeHours reports whether t (in local time) is during office hours on a working day.
+func (hs Holidays) OfficeHours(t time.Time) bool {
+	return hs.workday(t) && t.Hour() >= OfficeStart && t.Hour() < OfficeEnd
+}
+
+// NextOfficeHours is when office hours next start after t (in t's time zone).
+func (hs Holidays) NextOfficeHours(t time.Time) time.Time {
+	y, m, d := t.Date()
+	start := time.Date(y, m, d, OfficeStart, 0, 0, 0, t.Location())
+	if !start.After(t) || !hs.workday(start) {
+		for start = start.AddDate(0, 0, 1); !hs.workday(start); start = start.AddDate(0, 0, 1) {
+		}
+	}
+	return start
+}
+
 func (hs Holidays) workday(t time.Time) bool {
 	if t.Weekday() == time.Saturday || t.Weekday() == time.Sunday {
 		return false

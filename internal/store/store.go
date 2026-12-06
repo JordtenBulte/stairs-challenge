@@ -30,6 +30,8 @@ func UserError(format string, args ...any) error {
 type Store struct {
 	pool *pgxpool.Pool
 	tz   string // IANA time zone for "same day" questions, e.g. Asia/Kuala_Lumpur
+
+	notify bool // queue Teams messages (Phase 4)
 }
 
 // StreakClimbs is how many climbs in one day earn the 🔥.
@@ -587,11 +589,31 @@ func (s *Store) AddAdminClimb(ctx context.Context, c NewClimb, reviewer string) 
 	if err := c.validate(); err != nil {
 		return err
 	}
-	_, err := s.pool.Exec(ctx, `
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	var before map[string]int
+	if s.notify {
+		if before, err = approvedFloors(ctx, tx); err != nil {
+			return err
+		}
+	}
+	_, err = tx.Exec(ctx, `
 		insert into climbs (contestant_id, from_flight, to_flight, climbed_at, note,
 		                    status, source, reviewed_by, reviewed_at)
 		values ($1, $2, $3, $4, nullif($5, ''), 'approved', 'admin', $6, now())`,
 		c.ContestantID, c.FromFlight, c.ToFlight, c.ClimbedAt, strings.TrimSpace(c.Note), reviewer)
+	if err == nil && s.notify {
+		var after map[string]int
+		if after, err = approvedFloors(ctx, tx); err == nil {
+			err = queueOvertaken(ctx, tx, before, after)
+		}
+	}
+	if err == nil {
+		err = tx.Commit(ctx)
+	}
 	switch {
 	case isCode(err, "23503"):
 		return UserError("Unknown contestant or floor.")

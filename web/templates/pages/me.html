@@ -61,4 +61,18 @@
   <p class="empty">No climbs yet. Take a photo at the start floor, climb, take one at the end floor — then log it here.</p>
   {{end}}
 </section>
+{{if .Teams}}
+<section class="card" id="teams">
+  <h2>Messages in Teams</h2>
+  <p class="meta">You get a chat message when a climb is approved or not approved. Messages only come on working days,
+    between 9:00 and 18:00.</p>
+  <form method="post" action="/me/notifications" class="toggle-form">
+    <label class="check">
+      <input type="checkbox" name="overtaken" value="1" {{if .NotifyOvertaken}}checked{{end}}>
+      Tell me when someone passes me on the leaderboard
+    </label>
+    <button class="btn ghost small" type="submit">Save</button>
+  </form>
+</section>
+{{end}}
 {{end}}

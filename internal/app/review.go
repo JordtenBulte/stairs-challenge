@@ -62,6 +62,7 @@ func (a *App) adminApprove(w http.ResponseWriter, r *http.Request) {
 	n, paths, err := a.db.Review(r.Context(), r.Form["id"], true, "", a.cfg.AdminUser)
 	if err == nil {
 		a.deleteFiles(r.Context(), paths)
+		a.sendDue(r)
 	}
 	a.redirectWith(w, r, "/admin/review", err, "Approved "+strconv.Itoa(n)+" "+map[bool]string{true: "climb", false: "climbs"}[n == 1]+".")
 }
@@ -74,6 +75,7 @@ func (a *App) adminReject(w http.ResponseWriter, r *http.Request) {
 	_, paths, err := a.db.Review(r.Context(), []string{r.PathValue("id")}, false, reason, a.cfg.AdminUser)
 	if err == nil {
 		a.deleteFiles(r.Context(), paths)
+		a.sendDue(r)
 	}
 	a.redirectWith(w, r, "/admin/review", err, "Climb rejected. The climber sees your reason.")
 }

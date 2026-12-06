@@ -102,9 +102,19 @@ Phase 2:  Browser ──signed upload URL, direct upload──► Supabase Stora
 - [x] Public holidays (`/admin/holidays`) don't break a streak, like weekends
 - [x] Share image shows metres and the office goal
 
+### Phase 4 — personal Teams messages
+- [x] One Teams workflow (webhook → chat from the Workflows bot); `TEAMS_WEBHOOK_URL` in Vercel
+- [x] Messages only on working days, 09:00–18:00 KL, not on public holidays; otherwise they wait in a queue
+  (`notifications` table) and Supabase pg_cron calls `/cron/notify` every 15 minutes in office hours
+- [x] Climbers: ✅ approved (with rank), not approved (with reason), 🏃 someone passed you (anyone,
+  at most once a day, dropped if they're back ahead by then; can be turned off on their page).
+  Messages are written at send time and combined into one chat per person.
+- [x] Admin: review alerts for every climb or at most every 1/2/4/8/24 hours, test message, message log
+- No channel posts: group updates are written by hand
+
 ### Later
 - End date → freeze leaderboard, show winner
-- Deputy reviewer, notifications
+- Deputy reviewer
 - Optional: Entra ID SSO, audit log of admin edits
 
 ## Plan limits to keep in mind

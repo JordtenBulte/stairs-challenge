@@ -319,16 +319,47 @@ func (s *Store) Review(ctx context.Context, ids []string, approve bool, reason, 
 		return 0, nil, err
 	}
 	defer tx.Rollback(ctx)
-	tag, err := tx.Exec(ctx, `
+	var before map[string]int
+	if s.notify && approve {
+		if before, err = approvedFloors(ctx, tx); err != nil {
+			return 0, nil, err
+		}
+	}
+	rows, err := tx.Query(ctx, `
 		update climbs set status = $2, reject_reason = nullif($3, ''), reviewed_by = $4, reviewed_at = now()
-		where id = any($1::uuid[]) and status = 'pending'`, ids, status, reason, reviewer)
+		where id = any($1::uuid[]) and status = 'pending'
+		returning id::text, contestant_id::text`, ids, status, reason, reviewer)
+	var reviewed [][2]string
+	if err == nil {
+		reviewed, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) ([2]string, error) {
+			var v [2]string
+			err := r.Scan(&v[0], &v[1])
+			return v, err
+		})
+	}
 	if isCode(err, "22P02") {
 		return 0, nil, UserError("Climb not found.")
 	}
 	if err != nil {
 		return 0, nil, err
 	}
-	rows, err := tx.Query(ctx, `
+	if s.notify {
+		for _, v := range reviewed {
+			if err := queue(ctx, tx, status, v[1], v[0], ""); err != nil {
+				return 0, nil, err
+			}
+		}
+		if approve {
+			after, err := approvedFloors(ctx, tx)
+			if err == nil {
+				err = queueOvertaken(ctx, tx, before, after)
+			}
+			if err != nil {
+				return 0, nil, err
+			}
+		}
+	}
+	rows, err = tx.Query(ctx, `
 		update proofs set deleted_at = now()
 		where climb_id = any($1::uuid[]) and deleted_at is null
 		returning coalesce(storage_path, '')`, ids)
@@ -339,10 +370,10 @@ func (s *Store) Review(ctx context.Context, ids []string, approve bool, reason, 
 	if err != nil {
 		return 0, nil, err
 	}
-	if tag.RowsAffected() == 0 {
+	if len(reviewed) == 0 {
 		return 0, nil, UserError("Those climbs were already reviewed.")
 	}
-	return int(tag.RowsAffected()), paths, tx.Commit(ctx)
+	return len(reviewed), paths, tx.Commit(ctx)
 }
 
 // LiveProofPaths lists every file still attached to a climb, so cleanup leaves them alone.

@@ -16,6 +16,8 @@ See [PLAN.md](PLAN.md) for the phases and design decisions.
 | `/admin/contestants` | Admin | Add and edit contestants, make login links, hide them from the leaderboard |
 | `/admin/floors` | Admin | Floor labels as they appear on the wall (B1, G, 1, 2, 3, 3A, 5 …), the default climb (e.g. G → 12), and the floor height used for landmark comparisons |
 | `/admin/holidays` | Admin | Public holidays that, like weekends, don't break a 📅 streak |
+| `/admin/messages` | Admin | Personal Teams messages: review alerts for you, test message, log of what was sent (setup: `docs/teams-workflow.md`) |
+| `/cron/notify` | Supabase pg_cron | Every 15 minutes in KL office hours: sends messages that waited and review alerts that are due |
 | `/cron/keepalive` | Vercel cron | Daily query so the free Supabase project doesn't pause; deletes proof files no climb uses |
 
 ## Run locally
@@ -60,7 +62,8 @@ Open http://localhost:8080/admin. Without `SUPABASE_URL`, proof files go to the 
    `cmd/server` with the Go version from `go.mod`. No other build settings are needed.
 3. **Environment variables** in Vercel (see `.env.example`): `DATABASE_URL`, `ACCESS_CODE`,
    `SESSION_SECRET`, `ADMIN_USER`, `ADMIN_PASSWORD`, `CRON_SECRET`, `SUPABASE_URL`,
-   `SUPABASE_SERVICE_ROLE_KEY`, and optionally `BASE_URL`.
+   `SUPABASE_SERVICE_ROLE_KEY`, and optionally `BASE_URL` and `TEAMS_WEBHOOK_URL`
+   (Teams messages, see `docs/teams-workflow.md`).
    Don't set `INSECURE_COOKIES` in production.
 4. Open `/admin/floors` and enter the real floor labels before logging climbs.
 

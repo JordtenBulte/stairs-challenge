@@ -1,0 +1,75 @@
+{{define "title"}}Messages · Stairs admin{{end}}
+{{define "content"}}
+<section class="card">
+  <h1>Teams messages</h1>
+  {{if .On}}
+  <p class="lede">Climbers get a personal chat when a climb is approved or not approved, and when someone passes them.
+    You get alerts about new climbs to review. Messages only go out on working days from {{.OfficeStart}}:00 to {{.OfficeEnd}}:00 KL time,
+    not on weekends or <a href="/admin/holidays">public holidays</a>; outside those hours they wait.</p>
+  <p class="meta">
+    {{if .AnyTime}}<span class="pill warn">Testing</span> NOTIFY_ANY_TIME is on, so office hours are ignored.
+    {{else if .OfficeNow}}<span class="pill good">Office hours</span> Messages go out right away.
+    {{else}}<span class="pill">Outside office hours</span> Messages wait until {{.NextOpen}}.{{end}}
+    {{if .Waiting}}· {{.Waiting}} {{plural .Waiting "message" "messages"}} waiting.{{end}}
+  </p>
+  {{if .Waiting}}
+  <form method="post" action="/admin/messages/send">
+    <button class="btn ghost small" type="submit">Send waiting messages now</button>
+  </form>
+  {{end}}
+  {{else}}
+  <p class="lede">Teams messages are off. To turn them on, build the Teams workflow (see <code>docs/teams-workflow.md</code>),
+    put its URL in Vercel as <code>TEAMS_WEBHOOK_URL</code> and redeploy.</p>
+  {{end}}
+</section>
+
+<section class="card" id="alerts">
+  <h2>Review alerts for you</h2>
+  <form method="post" action="/admin/messages" class="form-grid">
+    <label>Your work email
+      <input type="email" name="email" value="{{.Alerts.Email}}" autocomplete="email" placeholder="name@company.com">
+    </label>
+    <label>How often
+      <select name="hours">
+        {{range .Choices}}<option value="{{.}}" {{if eq . $.Alerts.Hours}}selected{{end}}>
+          {{- if eq . 0}}For every climb{{else if eq . -1}}Off{{else if eq . 1}}At most every hour{{else if eq . 24}}At most once a day{{else}}At most every {{.}} hours{{end -}}
+        </option>{{end}}
+      </select>
+    </label>
+    <button class="btn span-2" type="submit">Save</button>
+  </form>
+  <p class="meta">An alert lists the climbs sent since the previous one. The first alert on a working morning covers everything since the evening before.
+    {{with .LastAlert}}Last alert: {{localTime .}}.{{end}}</p>
+  {{if .On}}
+  <form method="post" action="/admin/messages/test">
+    <button class="btn ghost small" type="submit">Send a test message</button>
+    <span class="meta">Goes out right away, also outside office hours.</span>
+  </form>
+  {{end}}
+</section>
+
+<section class="card">
+  <h2>Recent messages</h2>
+  {{if .Recent}}
+  <ul class="list">
+    {{range .Recent}}
+    <li>
+      <div>
+        <strong>{{if eq .Kind "approved"}}✅ Approved{{else if eq .Kind "rejected"}}Not approved{{else if eq .Kind "overtaken"}}🏃 Passed by {{.About}}{{else if eq .Kind "review"}}📥 Review alert{{else}}👋 Test{{end}}</strong>
+        <span class="meta">→ {{if .Name}}{{.Name}}{{else}}{{.Recipient}}{{end}}</span>
+        <div class="meta">
+          {{if .SentAt}}Sent {{localTime .SentAt}}
+          {{else if .Dropped}}Skipped: {{.Dropped}}
+          {{else if .Waiting}}Waiting since {{localTime .CreatedAt}}{{if .Error}} · last try failed{{end}}
+          {{else}}Failed{{end}}
+          {{if and .Error (not .SentAt)}}<br><small>{{.Error}}</small>{{end}}
+        </div>
+      </div>
+    </li>
+    {{end}}
+  </ul>
+  {{else}}
+  <p class="empty">No messages yet.</p>
+  {{end}}
+</section>
+{{end}}

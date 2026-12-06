@@ -305,3 +305,9 @@ fieldset.mode input, label.radio input { width: auto; }
 .badge-list li.locked { opacity: 0.5; }
 .badge-list li.locked .badge-emoji { filter: grayscale(1); }
 .badge-emoji { font-size: 1.6rem; width: 2.2rem; text-align: center; flex: none; }
+
+/* ---------------------------------------------------------------- phase 4 */
+
+.check { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; cursor: pointer; }
+.check input { width: 1.2rem; height: 1.2rem; margin-top: 0.15rem; flex: none; accent-color: var(--accent); }
+.toggle-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }

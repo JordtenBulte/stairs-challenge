@@ -211,6 +211,9 @@ func (a *App) adminAddClimb(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		err = a.db.AddAdminClimb(r.Context(), c, a.cfg.AdminUser)
 	}
+	if err == nil {
+		a.sendDue(r) // "someone passed you" messages
+	}
 	target := "/admin"
 	if err == nil {
 		target = "/admin?last=" + url.QueryEscape(c.ContestantID)

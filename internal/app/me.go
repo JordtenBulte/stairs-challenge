@@ -92,6 +92,15 @@ func (a *App) myPage(w http.ResponseWriter, r *http.Request) {
 	data["NextFloors"] = h.FloorsFor(next.Metres - metres)
 	data["Streak"] = streak
 	data["Badges"] = fun.Badges(days[m.ID], h, hol, time.Now().In(a.cfg.Location))
+	if a.teams != nil {
+		contacts, err := a.db.NotifyContacts(ctx)
+		if err != nil {
+			a.serverError(w, r, err)
+			return
+		}
+		data["Teams"] = true
+		data["NotifyOvertaken"] = contacts[m.ID].Overtaken
+	}
 	data["Me"] = m
 	data["Climbs"] = climbs
 	data["Pending"] = pending
@@ -236,6 +245,9 @@ func (a *App) mySaveClimb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.deleteFiles(ctx, removed)
+	if id == "" {
+		a.sendDue(r) // review alert for the admin, if one is due
+	}
 	msg := "Climb sent for review: " + strconv.Itoa(c.ToFlight-c.FromFlight) + " floors."
 	if id != "" {
 		msg = "Changes saved. Your climb is still waiting for review."
