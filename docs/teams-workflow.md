@@ -50,8 +50,9 @@ On staging, only put your own email on test contestants, so tests never reach co
 
 ## 3. Run the database migration
 
-In the Supabase SQL editor, run `migrations/003_notifications.sql`: first on the staging project,
-later on the live project before the code goes to `main`.
+In the Supabase SQL editor, run `migrations/003_notifications.sql` and
+`migrations/004_message_preferences.sql`: first on the staging project, later on the live project
+before the code goes to `main`.
 
 ## 4. Test
 
@@ -101,6 +102,8 @@ Staging doesn't need the schedule: with `NOTIFY_ANY_TIME=1`, messages go out rig
 
 - The workflow runs under your Microsoft account. If your account is disabled, messages stop;
   you can add a co-owner to the flow in Power Automate.
+- Climbers choose which messages they get on their own page (one switch for all, one per type);
+  you can change it for them on **Edit contestant**.
 - Climbers without an email address, or hidden from the leaderboard, get no messages; the log on
   `/admin/messages` shows them as skipped.
 - If Teams is down, a message is tried up to 3 times (once per scheduled run); approvals and

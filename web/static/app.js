@@ -1,4 +1,5 @@
 // Small progressive enhancements; every page works without this file.
+document.documentElement.classList.add("js");
 document.addEventListener("click", async (e) => {
   const btn = e.target.closest("[data-copy]");
   if (!btn) return;
@@ -25,4 +26,29 @@ document.addEventListener("change", (e) => {
   const n = [...boxes].filter((b) => b.checked).length;
   const btn = document.querySelector("[data-selected-label]");
   if (btn) btn.textContent = n ? `${btn.dataset.selectedLabel} (${n})` : btn.dataset.selectedLabel;
+});
+
+// Teams message switches: the per-type switches only count while the main switch is on.
+// On the contestant's page each change saves right away.
+function syncNotify(box) {
+  const on = box.querySelector("[data-notify-main]").checked;
+  const group = box.querySelector(".switch-group");
+  group.disabled = !on;
+  group.classList.toggle("off", !on);
+}
+document.querySelectorAll("[data-notify]").forEach(syncNotify);
+document.addEventListener("change", async (e) => {
+  const box = e.target.closest("[data-notify]");
+  if (!box) return;
+  syncNotify(box);
+  const form = e.target.closest("form[data-autosave]");
+  if (!form) return;
+  const status = form.querySelector("[data-status]");
+  status.textContent = "Saving…";
+  try {
+    const res = await fetch(form.action, { method: "POST", body: new FormData(form), credentials: "same-origin" });
+    status.textContent = res.ok && !res.url.includes("err=") ? "Saved ✓" : "Couldn't save. Please try again.";
+  } catch {
+    status.textContent = "Couldn't save. Please try again.";
+  }
 });

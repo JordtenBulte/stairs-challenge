@@ -4,6 +4,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 	"time"
@@ -145,22 +146,46 @@ func (s *Store) OvertakenToldSince(ctx context.Context, contestantID string, t t
 	return ok, err
 }
 
+// NotifyPrefs are the messages a contestant wants. All is the main switch: when it's off,
+// nothing is sent, and the others keep their values for when it's turned on again.
+type NotifyPrefs struct {
+	All       bool
+	Approved  bool // ✅ a climb is approved
+	Rejected  bool // a climb isn't approved, with the reason
+	Overtaken bool // someone passed them on the leaderboard
+}
+
+// Wants reports whether a message of this kind may be sent.
+func (p NotifyPrefs) Wants(kind string) bool {
+	switch kind {
+	case "approved":
+		return p.All && p.Approved
+	case "rejected":
+		return p.All && p.Rejected
+	case "overtaken":
+		return p.All && p.Overtaken
+	}
+	return false
+}
+
+const notifyPrefsCols = `notify_enabled, notify_approved, notify_rejected, notify_overtaken`
+
 // NotifyContact is what the sender needs to know about a recipient.
 type NotifyContact struct {
 	ID, Name, Email string
 	Active          bool
-	Overtaken       bool // wants "someone passed you" messages
+	Prefs           NotifyPrefs
 }
 
 func (s *Store) NotifyContacts(ctx context.Context) (map[string]NotifyContact, error) {
 	rows, err := s.pool.Query(ctx, `
-		select id::text, display_name, coalesce(email, ''), active, notify_overtaken from contestants`)
+		select id::text, display_name, coalesce(email, ''), active, `+notifyPrefsCols+` from contestants`)
 	if err != nil {
 		return nil, err
 	}
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (NotifyContact, error) {
 		var c NotifyContact
-		err := r.Scan(&c.ID, &c.Name, &c.Email, &c.Active, &c.Overtaken)
+		err := r.Scan(&c.ID, &c.Name, &c.Email, &c.Active, &c.Prefs.All, &c.Prefs.Approved, &c.Prefs.Rejected, &c.Prefs.Overtaken)
 		return c, err
 	})
 	out := map[string]NotifyContact{}
@@ -170,8 +195,26 @@ func (s *Store) NotifyContacts(ctx context.Context) (map[string]NotifyContact, e
 	return out, err
 }
 
-func (s *Store) SetNotifyOvertaken(ctx context.Context, contestantID string, on bool) error {
-	_, err := s.pool.Exec(ctx, `update contestants set notify_overtaken = $2 where id = $1`, contestantID, on)
+func (s *Store) NotifyPrefs(ctx context.Context, contestantID string) (NotifyPrefs, error) {
+	var p NotifyPrefs
+	err := s.pool.QueryRow(ctx, `select `+notifyPrefsCols+` from contestants where id = $1`, contestantID).
+		Scan(&p.All, &p.Approved, &p.Rejected, &p.Overtaken)
+	if errors.Is(err, pgx.ErrNoRows) || isCode(err, "22P02") {
+		return p, UserError("Contestant not found.")
+	}
+	return p, err
+}
+
+// SetNotifyPrefs saves a contestant's message choices. With the main switch off, the
+// per-type switches keep their saved values (the form may not even send them then).
+func (s *Store) SetNotifyPrefs(ctx context.Context, contestantID string, p NotifyPrefs) error {
+	_, err := s.pool.Exec(ctx, `
+		update contestants set
+			notify_enabled   = $2,
+			notify_approved  = case when $2 then $3 else notify_approved end,
+			notify_rejected  = case when $2 then $4 else notify_rejected end,
+			notify_overtaken = case when $2 then $5 else notify_overtaken end
+		where id = $1`, contestantID, p.All, p.Approved, p.Rejected, p.Overtaken)
 	return err
 }
 

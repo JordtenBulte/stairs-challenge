@@ -13,6 +13,11 @@
     <label>Team <small>(optional)</small>
       <input type="text" name="department" value="{{.Department}}" maxlength="60" autocomplete="off">
     </label>
+    {{if $.Teams}}
+    <div class="span-2">
+      {{template "notifySwitches" dict "Prefs" $.Prefs "Who" "them"}}
+    </div>
+    {{end}}
     <div class="form-actions span-2">
       <a class="btn ghost" href="/admin/contestants">Cancel</a>
       <button class="btn" type="submit">Save changes</button>

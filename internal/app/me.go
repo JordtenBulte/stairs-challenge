@@ -93,13 +93,13 @@ func (a *App) myPage(w http.ResponseWriter, r *http.Request) {
 	data["Streak"] = streak
 	data["Badges"] = fun.Badges(days[m.ID], h, hol, time.Now().In(a.cfg.Location))
 	if a.teams != nil {
-		contacts, err := a.db.NotifyContacts(ctx)
+		prefs, err := a.db.NotifyPrefs(ctx, m.ID)
 		if err != nil {
 			a.serverError(w, r, err)
 			return
 		}
 		data["Teams"] = true
-		data["NotifyOvertaken"] = contacts[m.ID].Overtaken
+		data["Prefs"] = prefs
 	}
 	data["Me"] = m
 	data["Climbs"] = climbs

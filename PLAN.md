@@ -110,6 +110,8 @@ Phase 2:  Browser ──signed upload URL, direct upload──► Supabase Stora
   at most once a day, dropped if they're back ahead by then; can be turned off on their page).
   Messages are written at send time and combined into one chat per person.
 - [x] Admin: review alerts for every climb or at most every 1/2/4/8/24 hours, test message, message log
+- [x] Phase 4.1: switches for all messages and per type (approved, not approved, passed), on the climber's page
+  (saved right away) and on the admin's Edit contestant page — migration 004
 - No channel posts: group updates are written by hand
 
 ### Later

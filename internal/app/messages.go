@@ -192,6 +192,13 @@ func (a *App) compose(ctx context.Context, w *world, base string, c store.Notify
 		return notify.Message{}, nil, drops, nil
 	}
 
+	if !c.Prefs.All {
+		for _, n := range items {
+			drop("all messages turned off", n)
+		}
+		return notify.Message{}, nil, drops, nil
+	}
+
 	var send []string
 	var approved, rejected []store.Climb
 	passers := map[string]bool{}
@@ -200,6 +207,10 @@ func (a *App) compose(ctx context.Context, w *world, base string, c store.Notify
 	for _, n := range items {
 		switch n.Kind {
 		case "approved", "rejected":
+			if !c.Prefs.Wants(n.Kind) {
+				drop("turned off by the climber", n)
+				continue
+			}
 			cl, err := a.db.Climb(ctx, n.ClimbID)
 			if err != nil || cl.Status != n.Kind {
 				drop("climb changed since", n)
@@ -212,7 +223,7 @@ func (a *App) compose(ctx context.Context, w *world, base string, c store.Notify
 			}
 			send = append(send, n.ID)
 		case "overtaken":
-			if !c.Overtaken {
+			if !c.Prefs.Wants(n.Kind) {
 				drop("turned off by the climber", n)
 				continue
 			}
@@ -524,12 +535,19 @@ func (a *App) adminSendMessages(w http.ResponseWriter, r *http.Request) {
 	a.redirectWith(w, r, "/admin/messages", err, msg)
 }
 
+// prefsFromForm reads the message switches (checkboxes: present means on).
+func prefsFromForm(r *http.Request) store.NotifyPrefs {
+	on := func(k string) bool { return r.FormValue(k) == "1" }
+	return store.NotifyPrefs{All: on("notify_all"), Approved: on("notify_approved"),
+		Rejected: on("notify_rejected"), Overtaken: on("notify_overtaken")}
+}
+
 func (a *App) mySaveNotify(w http.ResponseWriter, r *http.Request) {
-	on := r.FormValue("overtaken") == "1"
-	err := a.db.SetNotifyOvertaken(r.Context(), me(r).ID, on)
-	msg := "Saved: you'll get a message in Teams when someone passes you."
-	if !on {
-		msg = "Saved: no more messages when someone passes you."
+	p := prefsFromForm(r)
+	err := a.db.SetNotifyPrefs(r.Context(), me(r).ID, p)
+	msg := "Saved your message choices."
+	if !p.All {
+		msg = "Saved: no more messages in Teams."
 	}
-	a.redirectWith(w, r, "/me", err, msg)
+	a.redirectWith(w, r, "/me#teams", err, msg)
 }

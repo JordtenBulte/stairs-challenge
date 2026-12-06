@@ -301,6 +301,15 @@ func (a *App) adminEditContestant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data := flash(r)
+	if a.teams != nil {
+		prefs, err := a.db.NotifyPrefs(r.Context(), c.ID)
+		if err != nil {
+			a.serverError(w, r, err)
+			return
+		}
+		data["Teams"] = true
+		data["Prefs"] = prefs
+	}
 	data["Contestant"] = c
 	data["Nav"] = "contestants"
 	a.render(w, http.StatusOK, "contestant_edit", data)
@@ -310,6 +319,9 @@ func (a *App) adminUpdateContestant(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	name := r.FormValue("name")
 	err := a.db.UpdateContestant(r.Context(), id, name, r.FormValue("email"), r.FormValue("department"))
+	if err == nil && a.teams != nil && r.FormValue("notify_form") == "1" {
+		err = a.db.SetNotifyPrefs(r.Context(), id, prefsFromForm(r))
+	}
 	if err != nil {
 		a.redirectWith(w, r, "/admin/contestants/"+url.PathEscape(id)+"/edit", err, "")
 		return

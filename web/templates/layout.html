@@ -47,3 +47,29 @@
   </main>
 </body>
 </html>{{end}}
+
+{{/* Teams message switches, on the contestant's page and the admin's Edit contestant page.
+     The per-type switches only count while the main switch is on (app.js greys them out). */}}
+{{define "notifySwitches"}}
+<div class="switches" data-notify>
+  <input type="hidden" name="notify_form" value="1">
+  <label class="switch-row main">
+    <span>Messages in Teams</span>
+    <input type="checkbox" class="switch" role="switch" name="notify_all" value="1" data-notify-main {{if .Prefs.All}}checked{{end}}>
+  </label>
+  <fieldset class="switch-group{{if not .Prefs.All}} off{{end}}" aria-label="Which messages">
+    <label class="switch-row">
+      <span>✅ A climb is approved</span>
+      <input type="checkbox" class="switch" role="switch" name="notify_approved" value="1" {{if .Prefs.Approved}}checked{{end}}>
+    </label>
+    <label class="switch-row">
+      <span>A climb isn't approved, with the reason</span>
+      <input type="checkbox" class="switch" role="switch" name="notify_rejected" value="1" {{if .Prefs.Rejected}}checked{{end}}>
+    </label>
+    <label class="switch-row">
+      <span>🏃 Someone passes {{.Who}} on the leaderboard</span>
+      <input type="checkbox" class="switch" role="switch" name="notify_overtaken" value="1" {{if .Prefs.Overtaken}}checked{{end}}>
+    </label>
+  </fieldset>
+</div>
+{{end}}
