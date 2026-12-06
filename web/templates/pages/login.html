@@ -1,4 +1,5 @@
 {{define "title"}}Reaching for the Stairs{{end}}
+{{/* No analytics here: an invalid login link renders this page at /login/{token}, which would record the token. The body must not be empty, or Go keeps the layout's default. */}}{{define "analytics"}}<!-- no analytics -->{{end}}
 {{define "content"}}
 <section class="gate">
   <div class="stairs-art" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
