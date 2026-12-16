@@ -2,7 +2,7 @@
 {{define "head"}}
   <meta property="og:type" content="website">
   <meta property="og:title" content="Reaching for the Stairs — leaderboard">
-  <meta property="og:description" content="{{.TotalFloors}} floors climbed by {{.Climbers}} colleagues while the lift is out.">
+  <meta property="og:description" content="{{.TotalFloors}} floors climbed by {{.Climbers}} colleagues{{with .Period.When}} {{.}}{{end}} while the lift is out.">
   <meta property="og:image" content="{{.ImageURL}}">
   <meta name="twitter:card" content="summary_large_image">
 {{end}}
@@ -12,12 +12,12 @@
   <p class="eyebrow">The lift is out. The stairs are in.</p>
   <h1>Reaching for the Stairs</h1>
   <nav class="tabs" aria-label="Period">
-    <a href="/" {{if not .Week}}aria-current="page"{{end}}>All time</a>
-    <a href="/?view=week" {{if .Week}}aria-current="page"{{end}}>This week <small>{{.WeekLabel}}</small></a>
+    {{range .Periods}}<a href="/{{.Query "?"}}" {{if eq .Key $.Period.Key}}aria-current="page"{{end}}>{{.Tab}}{{if and .Week (ne .Tab .Range)}} <small>{{.Range}}</small>{{end}}</a>
+    {{end}}
   </nav>
   <dl class="stats">
-    <div><dt>floors{{if .Week}} this week{{end}}</dt><dd>{{.TotalFloors}}</dd></div>
-    <div><dt>climbed{{if .Week}} this week{{end}}</dt><dd>{{.TotalMetres}}</dd></div>
+    <div><dt>floors{{with .Period.When}} {{.}}{{end}}</dt><dd>{{.TotalFloors}}</dd></div>
+    <div><dt>climbed{{with .Period.When}} {{.}}{{end}}</dt><dd>{{.TotalMetres}}</dd></div>
     <div><dt>{{plural .TotalClimbs "climb" "climbs"}}</dt><dd>{{.TotalClimbs}}</dd></div>
     <div><dt>{{plural .Climbers "climber" "climbers"}}</dt><dd>{{.Climbers}}</dd></div>
   </dl>
@@ -37,14 +37,14 @@
 {{with .Goal}}
 <section class="goal" aria-label="Office goal">
   <div class="goal-head">
-    <p class="eyebrow">Office goal</p>
-    <p><strong>{{$.OfficeMetres}}</strong> climbed together · next: {{.Target.Emoji}} <strong>{{.Target.Name}}</strong> ({{metres .Target.Metres}})</p>
+    <p class="eyebrow">Office goal{{if $.Period.Week}} · {{$.Period.Tab}}{{if ne $.Period.Tab $.Period.Range}} ({{$.Period.Range}}){{end}}{{end}}</p>
+    <p><strong>{{$.TotalMetres}}</strong> climbed together{{with $.Period.When}} {{.}}{{end}} · next: {{.Target.Emoji}} <strong>{{.Target.Name}}</strong> ({{metres .Target.Metres}})</p>
   </div>
   <div class="bar big" role="progressbar" aria-valuenow="{{.Pct}}" aria-valuemin="0" aria-valuemax="100"><span style="width: {{.Pct}}%"></span></div>
   <ol class="goal-steps">
     {{range .Steps}}<li class="{{if .Done}}done{{end}}">{{if .Done}}✓{{else}}{{.Emoji}}{{end}} {{.Short}}</li>{{end}}
   </ol>
-  {{with .Reached}}<p class="meta">🎉 Together we climbed {{.Name}}!</p>{{end}}
+  {{with .Reached}}<p class="meta">🎉 Together we climbed {{.Name}}{{with $.Period.When}} {{.}}{{end}}!</p>{{end}}
 </section>
 {{end}}
 
@@ -71,7 +71,7 @@
       <span class="avatar">{{initials .Name}}</span>
       <div class="who">
         <span class="name">{{.Name}}{{if .OnFire}} <span class="streak" title="{{.Today}} climbs today — on a streak!">🔥</span>{{end}}{{if .Badges}} <span class="badges">{{range .Badges}}<span title="{{.Name}}: {{.Desc}}">{{.Emoji}}</span>{{end}}</span>{{end}}</span>
-        <span class="meta">{{if .Climbs}}{{if .Compare}}{{.Compare}} · {{end}}{{.Climbs}} {{plural .Climbs "climb" "climbs"}} · {{ago .LastClimbAt}}{{else}}no climbs {{if $.Week}}this week{{else}}yet{{end}}{{end}}</span>
+        <span class="meta">{{if .Climbs}}{{if .Compare}}{{.Compare}} · {{end}}{{.Climbs}} {{plural .Climbs "climb" "climbs"}} · {{ago .LastClimbAt}}{{else}}no climbs {{or $.Period.When "yet"}}{{end}}</span>
         <div class="bar" aria-hidden="true"><span style="width: {{pct .Floors $.Leader}}%"></span></div>
       </div>
       <span class="floors"><strong>{{.Floors}}</strong><small>floors</small></span>
@@ -96,7 +96,7 @@
   <p>Updated {{.UpdatedAt}} · Floors risen from the ground floor toward the 12th · Proof or it didn't happen.</p>
   <div class="actions">
     {{if .MeName}}<a class="btn" href="/me/climbs/new">Log a climb</a>{{end}}
-    <a class="btn{{if .MeName}} ghost{{end}}" href="/leaderboard.png?download=1">Download image</a>
+    <a class="btn{{if .MeName}} ghost{{end}}" href="{{.DownloadURL}}">Download image</a>
     <button class="btn ghost" type="button" data-copy="{{.ShareURL}}">Copy link</button>
   </div>
 </footer>

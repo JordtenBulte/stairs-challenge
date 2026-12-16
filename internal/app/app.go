@@ -85,6 +85,7 @@ func New(cfg *config.Config, db *store.Store) (http.Handler, error) {
 	mux.HandleFunc("POST /me/climbs/{id}", a.requireContestant(a.mySaveClimb))
 	mux.HandleFunc("POST /me/climbs/{id}/delete", a.requireContestant(a.myDeleteClimb))
 	mux.HandleFunc("POST /me/uploads", a.requireContestant(a.myUpload))
+	mux.HandleFunc("GET /me/proof/{path...}", a.requireContestant(a.myProof))
 	mux.HandleFunc("POST /me/notifications", a.requireContestant(a.mySaveNotify))
 
 	// Ops
@@ -108,6 +109,7 @@ func New(cfg *config.Config, db *store.Store) (http.Handler, error) {
 	admin.HandleFunc("GET /admin/review", a.adminReview)
 	admin.HandleFunc("POST /admin/review/approve", a.adminApprove)
 	admin.HandleFunc("POST /admin/review/{id}/reject", a.adminReject)
+	admin.HandleFunc("GET /admin/proof/{path...}", a.adminProof)
 	admin.HandleFunc("GET /admin/floors", a.adminFloors)
 	admin.HandleFunc("POST /admin/floors", a.adminSaveFloors)
 	admin.HandleFunc("POST /admin/floors/defaults", a.adminSaveDefaultFloors)

@@ -138,7 +138,7 @@ func (a *App) myClimbForm(w http.ResponseWriter, r *http.Request) {
 			a.serverError(w, r, err)
 			return
 		}
-		a.attachViewURLs(r, []store.Climb{climb})
+		a.attachViewURLs(r, []store.Climb{climb}, "/me/proof/")
 		data["Edit"] = true
 	}
 	data["Me"] = m
@@ -153,8 +153,10 @@ func (a *App) myClimbForm(w http.ResponseWriter, r *http.Request) {
 	a.render(w, http.StatusOK, "me_climb", data)
 }
 
-// attachViewURLs fills in short-lived links to view each climb's proof files.
-func (a *App) attachViewURLs(r *http.Request, climbs []store.Climb) {
+// attachViewURLs fills in the links to view each climb's proof files. They point at this
+// server (prefix is /admin/proof/ or /me/proof/), which checks the login on every request; only
+// files that still exist get one.
+func (a *App) attachViewURLs(r *http.Request, climbs []store.Climb, prefix string) {
 	var paths []string
 	for _, c := range climbs {
 		for _, p := range c.Proofs {
@@ -163,15 +165,59 @@ func (a *App) attachViewURLs(r *http.Request, climbs []store.Climb) {
 			}
 		}
 	}
-	urls, err := a.files.ViewURLs(r.Context(), paths, 2*time.Hour)
+	// Signing doubles as an existence check; these storage links are never sent to the browser.
+	exists, err := a.files.ViewURLs(r.Context(), paths, time.Minute)
 	if err != nil {
 		slog.Error("proof view links", "err", err)
 	}
 	for _, c := range climbs {
 		for i := range c.Proofs {
-			c.Proofs[i].URL = urls[c.Proofs[i].Path]
+			if p := c.Proofs[i].Path; exists[p] != "" {
+				c.Proofs[i].URL = prefix + p
+			}
 		}
 	}
+}
+
+// proofLinkTTL is how long the storage link behind /admin/proof/ and /me/proof/ works. It only
+// needs to outlast loading the photo or playing the video; copying the page's link elsewhere
+// gets nothing without the login.
+const proofLinkTTL = 10 * time.Minute
+
+// serveProof sends a logged-in viewer on to a short-lived storage link for one proof file.
+// Files are too big to pass through Vercel (responses are limited to ~4.5 MB).
+func (a *App) serveProof(w http.ResponseWriter, r *http.Request, path string) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	urls, err := a.files.ViewURLs(r.Context(), []string{path}, proofLinkTTL)
+	if err != nil {
+		a.serverError(w, r, err)
+		return
+	}
+	u, ok := urls[path]
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	http.Redirect(w, r, u, http.StatusFound)
+}
+
+// myProof shows one of the contestant's own proof files; other people's files are not found.
+func (a *App) myProof(w http.ResponseWriter, r *http.Request) {
+	path := r.PathValue("path")
+	if !strings.HasPrefix(path, me(r).ID+"/") || strings.Contains(path, "..") {
+		http.NotFound(w, r)
+		return
+	}
+	a.serveProof(w, r, path)
+}
+
+func (a *App) adminProof(w http.ResponseWriter, r *http.Request) {
+	path := r.PathValue("path")
+	if strings.Contains(path, "..") {
+		http.NotFound(w, r)
+		return
+	}
+	a.serveProof(w, r, path)
 }
 
 // myUpload hands the browser a one-time URL to upload one proof file straight to storage.

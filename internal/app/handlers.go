@@ -30,28 +30,14 @@ func (a *App) leaderboard(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	now := time.Now().In(a.cfg.Location)
-	week := r.URL.Query().Get("view") == "week"
-	thisWeek := fun.WeekStart(now)
-	lastWeek := thisWeek.AddDate(0, 0, -7)
+	sel := a.requestedPeriod(r, now)
 
 	h, err := a.db.Height(ctx)
 	if err != nil {
 		a.serverError(w, r, err)
 		return
 	}
-	allTime, err := a.db.Leaderboard(ctx)
-	if err != nil {
-		a.serverError(w, r, err)
-		return
-	}
-	standings := allTime
-	if week {
-		if standings, err = a.db.LeaderboardBetween(ctx, &thisWeek, nil); err != nil {
-			a.serverError(w, r, err)
-			return
-		}
-	}
-	prevWeek, err := a.db.LeaderboardBetween(ctx, &lastWeek, &thisWeek)
+	standings, err := a.db.LeaderboardBetween(ctx, sel.From, sel.To)
 	if err != nil {
 		a.serverError(w, r, err)
 		return
@@ -68,14 +54,24 @@ func (a *App) leaderboard(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Climber of the week: the best of last week (Monday to Sunday). Equal scores share it.
+	// Only on the overall tab: the week tabs are about that week's own climbers.
 	var champions []store.Standing
-	for _, s := range prevWeek {
-		if s.Rank == 1 && s.Floors > 0 {
-			champions = append(champions, s)
+	lastWeek := fun.WeekStart(now).AddDate(0, 0, -7)
+	if !sel.Week() {
+		lastWeekEnd := lastWeek.AddDate(0, 0, 7)
+		prevWeek, err := a.db.LeaderboardBetween(ctx, &lastWeek, &lastWeekEnd)
+		if err != nil {
+			a.serverError(w, r, err)
+			return
+		}
+		for _, s := range prevWeek {
+			if s.Rank == 1 && s.Floors > 0 {
+				champions = append(champions, s)
+			}
 		}
 	}
 
-	var totalFloors, totalClimbs, climbers, allFloors int
+	var totalFloors, totalClimbs, climbers int
 	rows := make([]boardRow, len(standings))
 	for i, s := range standings {
 		totalFloors += s.Floors
@@ -84,9 +80,6 @@ func (a *App) leaderboard(w http.ResponseWriter, r *http.Request) {
 			climbers++
 		}
 		rows[i] = boardRow{s, fun.Compare(h.Metres(s.Floors)), fun.Earned(fun.Badges(days[s.ID], h, hol, now))}
-	}
-	for _, s := range allTime {
-		allFloors += s.Floors
 	}
 	leader := 0
 	if len(standings) > 0 {
@@ -103,31 +96,32 @@ func (a *App) leaderboard(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Link previews (Teams/Slack) need an absolute image URL they can fetch without a cookie.
-	imageURL := a.baseURL(r) + "/leaderboard.png?code=" + url.QueryEscape(a.cfg.AccessCode)
-	shareURL := a.baseURL(r) + "/?code=" + url.QueryEscape(a.cfg.AccessCode)
+	code := "?code=" + url.QueryEscape(a.cfg.AccessCode)
+	imageURL := a.baseURL(r) + "/leaderboard.png" + code + sel.Query("&")
+	shareURL := a.baseURL(r) + "/" + code + sel.Query("&")
 
 	var meName string
 	if m, ok := a.currentContestant(r); ok {
 		meName = m.Name
 	}
 	a.render(w, http.StatusOK, "leaderboard", map[string]any{
-		"MeName":       meName,
-		"Week":         week,
-		"WeekLabel":    thisWeek.Format("2 Jan") + " – " + thisWeek.AddDate(0, 0, 6).Format("2 Jan"),
-		"LastWeek":     lastWeek.Format("2 Jan") + " – " + lastWeek.AddDate(0, 0, 6).Format("2 Jan"),
-		"Champions":    champions,
-		"Standings":    rows,
-		"Podium":       podium,
-		"Leader":       leader,
-		"TotalFloors":  totalFloors,
-		"TotalMetres":  fun.Metres(h.Metres(totalFloors)),
-		"TotalClimbs":  totalClimbs,
-		"Climbers":     climbers,
-		"OfficeMetres": fun.Metres(h.Metres(allFloors)),
-		"Goal":         fun.OfficeGoal(h.Metres(allFloors)),
-		"ImageURL":     imageURL,
-		"ShareURL":     shareURL,
-		"UpdatedAt":    now.Format("Mon 2 Jan, 15:04"),
+		"MeName":      meName,
+		"Period":      sel,
+		"Periods":     periods(days, now),
+		"LastWeek":    weekRange(lastWeek),
+		"Champions":   champions,
+		"Standings":   rows,
+		"Podium":      podium,
+		"Leader":      leader,
+		"TotalFloors": totalFloors,
+		"TotalMetres": fun.Metres(h.Metres(totalFloors)),
+		"TotalClimbs": totalClimbs,
+		"Climbers":    climbers,
+		"Goal":        fun.OfficeGoal(h.Metres(totalFloors)),
+		"ImageURL":    imageURL,
+		"ShareURL":    shareURL,
+		"DownloadURL": "/leaderboard.png?download=1" + sel.Query("&"),
+		"UpdatedAt":   now.Format("Mon 2 Jan, 15:04"),
 	})
 }
 

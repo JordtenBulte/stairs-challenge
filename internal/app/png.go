@@ -9,6 +9,7 @@ import (
 	"math"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -28,7 +29,9 @@ func (a *App) leaderboardPNG(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Access code required", http.StatusUnauthorized)
 		return
 	}
-	standings, err := a.db.Leaderboard(r.Context())
+	now := time.Now().In(a.cfg.Location)
+	sel := a.requestedPeriod(r, now)
+	standings, err := a.db.LeaderboardBetween(r.Context(), sel.From, sel.To)
 	if err != nil {
 		a.serverError(w, r, err)
 		return
@@ -38,7 +41,7 @@ func (a *App) leaderboardPNG(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, r, err)
 		return
 	}
-	img, err := drawLeaderboard(standings, height, time.Now().In(a.cfg.Location))
+	img, err := drawLeaderboard(standings, height, sel, now)
 	if err != nil {
 		a.serverError(w, r, err)
 		return
@@ -51,8 +54,11 @@ func (a *App) leaderboardPNG(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "image/png")
 	w.Header().Set("Cache-Control", "private, max-age=60")
 	if r.URL.Query().Get("download") == "1" {
-		w.Header().Set("Content-Disposition",
-			`attachment; filename="stairs-leaderboard-`+time.Now().In(a.cfg.Location).Format("2006-01-02")+`.png"`)
+		name := "stairs-leaderboard-" + now.Format("2006-01-02")
+		if sel.Week() {
+			name = "stairs-leaderboard-week-" + sel.Key
+		}
+		w.Header().Set("Content-Disposition", `attachment; filename="`+name+`.png"`)
 	}
 	buf.WriteTo(w)
 }
@@ -121,7 +127,7 @@ const (
 	footerH = 90
 )
 
-func drawLeaderboard(standings []store.Standing, height fun.Height, now time.Time) (image.Image, error) {
+func drawLeaderboard(standings []store.Standing, height fun.Height, sel period, now time.Time) (image.Image, error) {
 	f, err := loadFaces()
 	if err != nil {
 		return nil, err
@@ -152,12 +158,20 @@ func drawLeaderboard(standings []store.Standing, height fun.Height, now time.Tim
 		total += s.Floors
 	}
 
+	eyebrow := "ALL TIME"
+	if sel.Week() {
+		eyebrow = strings.ToUpper(sel.Tab)
+		if sel.Tab != sel.Range {
+			eyebrow += "  ·  " + strings.ToUpper(sel.Range)
+		}
+	}
+	text(img, f.small, colAccent, pad, 52, eyebrow)
 	text(img, f.title, colText, pad, 104, "Reaching for the Stairs")
 	metres := height.Metres(total)
 	text(img, f.sub, colMuted, pad, 150,
 		fmt.Sprintf("%s floors  ·  %s climbed together  ·  %s", thousands(total), fun.Metres(metres), now.Format("Mon 2 Jan 2006, 15:04")))
 
-	// The office goal with a progress bar.
+	// The office goal with a progress bar: for the whole period shown.
 	goal := fun.OfficeGoal(metres)
 	label := fmt.Sprintf("Office goal: %s  %d%%", goal.Target.Name, goal.Pct)
 	text(img, f.small, colText, pad, 208, label)

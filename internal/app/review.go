@@ -48,7 +48,7 @@ func (a *App) adminReview(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, r, err)
 		return
 	}
-	a.attachViewURLs(r, climbs)
+	a.attachViewURLs(r, climbs, "/admin/proof/")
 	data := flash(r)
 	data["Climbs"] = climbs
 	data["Reasons"] = RejectReasons
